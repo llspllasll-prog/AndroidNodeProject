@@ -2419,6 +2419,63 @@ if (btnAddPointsManual) {
 }
 
 /* ============================================================
+   MOBILE MENU (свайп / кнопка)
+   ============================================================ */
+const btnMenuToggle = document.getElementById("btn-menu-toggle");
+const controlsPanel = document.getElementById("controls");
+const menuBackdrop = document.getElementById("menu-backdrop");
+
+function openMobileMenu() {
+  controlsPanel.classList.add("open");
+  menuBackdrop.classList.add("visible");
+}
+function closeMobileMenu() {
+  controlsPanel.classList.remove("open");
+  menuBackdrop.classList.remove("visible");
+}
+
+btnMenuToggle?.addEventListener("click", () => {
+  if (controlsPanel.classList.contains("open")) closeMobileMenu();
+  else openMobileMenu();
+});
+
+menuBackdrop?.addEventListener("click", closeMobileMenu);
+
+/* свайп слева направо от левого края — открыть; свайп влево — закрыть */
+let touchStartX = 0, touchStartY = 0, touchActive = false;
+
+document.addEventListener("touchstart", (e) => {
+  if (e.touches.length !== 1) return;
+  const t = e.touches[0];
+  touchStartX = t.clientX;
+  touchStartY = t.clientY;
+  // старт только у левого края (первые 30px)
+  touchActive = t.clientX <= 30;
+}, { passive: true });
+
+document.addEventListener("touchend", (e) => {
+  if (!touchActive) return;
+  touchActive = false;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - touchStartX;
+  const dy = Math.abs(t.clientY - touchStartY);
+  if (dx > 60 && dy < 60) openMobileMenu(); // свайп вправо
+}, { passive: true });
+
+/* закрытие свайпом влево внутри панели */
+let panelTouchX = 0;
+controlsPanel?.addEventListener("touchstart", (e) => {
+  if (e.touches.length !== 1) return;
+  panelTouchX = e.touches[0].clientX;
+}, { passive: true });
+
+controlsPanel?.addEventListener("touchend", (e) => {
+  const t = e.changedTouches[0];
+  const dx = t.clientX - panelTouchX;
+  if (dx < -60) closeMobileMenu();
+}, { passive: true });
+
+/* ============================================================
    СТАРТ
    ============================================================ */
 (async function start() {
