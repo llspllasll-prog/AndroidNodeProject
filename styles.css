@@ -404,3 +404,6 @@ body.theme-light #modal button.danger:hover { background: #f7d0d0; }
   cursor: pointer;
   box-shadow: var(--shadow-strong);
 }
+
+#wrap { touch-action: none; }
+svg   { touch-action: none; }

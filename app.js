@@ -2468,6 +2468,93 @@ controlsPanel?.addEventListener("touchend", (e) => {
   if (dx < -60) closeMobileMenu();
 }, { passive: true });
 
+
+/* ============================================================
+   TOUCH ZOOM + PAN + DOUBLE TAP
+   ============================================================ */
+let pinchState = null;
+let panState = null;
+let lastTapTime = 0;
+let lastTapX = 0, lastTapY = 0;
+
+function zoomAt(clientX, clientY, factor) {
+  const rect = svg.getBoundingClientRect();
+  const mx = clientX - rect.left, my = clientY - rect.top;
+  const wx = vb.x + (mx / rect.width) * vb.w;
+  const wy = vb.y + (my / rect.height) * vb.h;
+  vb.w *= factor; vb.h *= factor;
+  vb.x = wx - (mx / rect.width) * vb.w;
+  vb.y = wy - (my / rect.height) * vb.h;
+  applyVB();
+}
+
+wrap.addEventListener("touchstart", e => {
+  if (e.touches.length === 2) {
+    const [t1, t2] = e.touches;
+    pinchState = {
+      dist: Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY),
+      cx: (t1.clientX + t2.clientX) / 2,
+      cy: (t1.clientY + t2.clientY) / 2
+    };
+    panState = null;
+  } else if (e.touches.length === 1) {
+    const t = e.touches[0];
+    panState = { x: t.clientX, y: t.clientY, vbx: vb.x, vby: vb.y, moved: false };
+  }
+}, { passive: true });
+
+wrap.addEventListener("touchmove", e => {
+  if (e.touches.length === 2 && pinchState) {
+    e.preventDefault();
+    const [t1, t2] = e.touches;
+    const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+    const factor = pinchState.dist / dist;
+    zoomAt(pinchState.cx, pinchState.cy, factor);
+    pinchState.dist = dist;
+    pinchState.cx = (t1.clientX + t2.clientX) / 2;
+    pinchState.cy = (t1.clientY + t2.clientY) / 2;
+    return;
+  }
+  if (e.touches.length === 1 && panState) {
+    const t = e.touches[0];
+    const dx = t.clientX - panState.x;
+    const dy = t.clientY - panState.y;
+    if (!panState.moved && Math.hypot(dx, dy) < 6) return;
+    panState.moved = true;
+    const rect = svg.getBoundingClientRect();
+    vb.x = panState.vbx - dx * (vb.w / rect.width);
+    vb.y = panState.vby - dy * (vb.h / rect.height);
+    applyVB();
+  }
+}, { passive: false });
+
+wrap.addEventListener("touchend", e => {
+  if (e.touches.length < 2) pinchState = null;
+  if (e.touches.length === 0) panState = null;
+
+  // Двойной тап (только если был один палец и без движения)
+  if (e.changedTouches.length === 1 && e.touches.length === 0) {
+    const t = e.changedTouches[0];
+    const now = Date.now();
+    const dx = t.clientX - lastTapX;
+    const dy = t.clientY - lastTapY;
+    const near = Math.hypot(dx, dy) < 40; // в пределах 40px
+
+    // не реагируем, если тап был по ноде (там клик = toggle)
+    const onNode = document.elementFromPoint(t.clientX, t.clientY)?.closest?.("[data-id]");
+
+    if (!onNode && near && now - lastTapTime < 320) {
+      // двойной тап — зум к точке
+      zoomAt(t.clientX, t.clientY, 0.8);
+      lastTapTime = 0;
+    } else {
+      lastTapTime = now;
+      lastTapX = t.clientX;
+      lastTapY = t.clientY;
+    }
+  }
+}, { passive: true });
+
 /* ============================================================
    СТАРТ
    ============================================================ */
