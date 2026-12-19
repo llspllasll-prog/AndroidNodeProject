@@ -297,17 +297,10 @@ async function saveStatus() {
   saveStatusLocal();
 }
 
-async function saveStatus() {
-  if (!supa || !currentUser) { saveStatusLocal(); return; }
-  const masteredIds = NODES.filter(n => status[n.id] === "mastered").map(n => n.id);
-  try {
-    await supa.from("progress").delete().eq("user_id", currentUser.id);
-    if (masteredIds.length > 0) {
-      const rows = masteredIds.map(id => ({ user_id: currentUser.id, node_id: id }));
-      await supa.from("progress").insert(rows);
-    }
-  } catch(e) { console.error(e); }
-  saveStatusLocal();
+function saveStatusLocal() {
+  const out = [];
+  NODES.forEach(n => { if (status[n.id] === "mastered") out.push(n.id); });
+  try { localStorage.setItem(STATUS_KEY, JSON.stringify(out)); } catch(e) {}
 }
 
 async function loadStatus() {
