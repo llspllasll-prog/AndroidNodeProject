@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Programming Skill Tree — v48</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div id="wrap"><svg id="tree"></svg></div>
+  <div id="tooltip"></div>
+  <div id="search-box">
+  <input id="search-input" type="text" placeholder="Поиск по заголовку…" autocomplete="off">
+  <div id="search-results"></div>
+</div>
+  <div id="selection-box"></div>
+
+  <div id="controls">
+    <h1>Programming Skill Tree v48</h1>
+    <div class="hint">
+      <b>Тяни ноду</b> — переместить (или группу, если выделено).<br>
+      <b>Shift+тяни по пустому</b> — рамка выделения.<br>
+      <b>Shift+клик</b> — добавить/убрать из выделения.<br>
+      <b>[ / ]</b> или <b>Alt+←/→</b> — вращать выделение.<br>
+      <b>Двойной клик</b> — редактировать (или удалить) ноду.<br>
+      <b>Удалить можно лист (без детей)</b>.<br>
+      <b>Кнопки</b> — форма кольца и добавление ноды.<br>
+      <b>Клик</b> — взять/снять навык.<br>
+      <b>Колесо</b> — зум. <b>Тяни пустое</b> — панорама.
+    </div>
+    <button id="btn-theme">Тема: тёмная</button>
+    <button id="btn-reset">Сбросить прогресс</button>
+    <button id="btn-demo">Демо: пройти всё</button>
+    <button id="btn-reset-pos" style="display:none;">Сбросить раскладку</button>
+    <button id="btn-save-pos" style="display:none;">Сохранить раскладку</button>
+    <button id="btn-export-pos" style="display:none;">Экспорт JSON</button>
+    <button id="btn-import-pos" style="display:none;">Импорт JSON</button>
+    <button id="btn-ring-big" style="display:none;">Назначить big из выделенных</button>
+    <button id="btn-ring-new" style="display:none;">Создать кольцо из выделенных</button>
+    <button id="btn-ring-del" style="display:none;">Удалить кольцо выделенных</button>
+    <button id="btn-ring-circle" style="display:none;">Кольцо: круглое</button>
+    <button id="btn-ring-custom" style="display:none;">Кольцо: свободное</button>
+    <button id="btn-students-progress" style="display:none;">Прогресс студентов</button>
+    <button id="btn-add-node" style="display:none;">Добавить ноду от выделенной</button>
+    <div id="auth-box" style="display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--panel-border);padding-top:8px;margin-top:4px;">
+      <input id="auth-email" type="email" placeholder="email" style="background:var(--input-bg);color:var(--fg);border:1px solid var(--input-border);border-radius:4px;padding:4px 6px;font-size:11px;">
+      <input id="auth-pass" type="password" placeholder="пароль" style="background:var(--input-bg);color:var(--fg);border:1px solid var(--input-border);border-radius:4px;padding:4px 6px;font-size:11px;">
+      <div style="display:flex;gap:4px;">
+        <button id="btn-login" type="button" style="flex:1;">Войти</button>
+        <button id="btn-logout" type="button" style="flex:1;display:none;">Выйти</button>
+      </div>
+      <span id="auth-status" style="font-size:11px;color:var(--st-label);">не авторизован (студент)</span>
+    </div>
+    <div id="balance" style="font-size:13px;font-weight:600;color:var(--tooltip-skill);display:none;">Очки: 0</div>
+  </div>
+
+  <!-- <div id="legend">
+    <div class="lg-item"><span class="lg-dot" style="background:var(--st-mastered)"></span> Пройдено</div>
+    <div class="lg-item"><span class="lg-dot" style="background:var(--st-available)"></span> Доступно</div>
+    <div class="lg-item"><span class="lg-dot" style="background:var(--st-locked)"></span> Закрыто</div>
+    <div class="lg-item"><span class="lg-dot" style="background:var(--node-big-fill);border:2px solid var(--link-done);width:14px;height:14px"></span> Хаб / большая</div>
+  </div> -->
+
+  <div id="modal-back">
+    <div id="modal">
+      <h2 id="modal-title">Нода</h2>
+      <label>ID (уникальный)</label>
+      <input id="f-id" type="text" placeholder="NEW_NODE">
+      <label>Название</label>
+      <input id="f-title" type="text" placeholder="Заголовок">
+      <label>Подзаголовок</label>
+      <input id="f-sub" type="text" placeholder="sub">
+      <label>Задание</label>
+      <textarea id="f-task" placeholder="Что нужно сделать"></textarea>
+      <label>Файл к заданию (путь, например img/oop/classes.png)</label>
+      <input id="f-attach" type="text" placeholder="img/...">
+      <div id="f-attach-preview" style="margin-top:6px;"></div>
+      <button id="f-attach-clear" type="button" style="margin-top:6px; display:none;">Убрать файл</button>
+      <label>Навык</label>
+      <textarea id="f-skill" placeholder="Какой навык получаешь"></textarea>
+    
+      <label>Тип</label>
+      <select id="f-size">
+        <option value="small">small (маленькая)</option>
+        <option value="skill">skill (навык)</option>
+        <option value="boss">boss (большая)</option>
+        <option value="fork">fork (хаб)</option>
+      </select>
+      <label>Сложность (цвет)</label>
+      <select id="f-color">
+        <!-- <option value="#ffd700">Легко — жёлтый (#ffd700)</option> -->
+        <option value="#a7ff00">Легко — лайм (#a7ff00)</option>
+        <option value="#ffad00">Средне — оранжевый (#ffad00)</option>
+        <option value="#ff4200">Сложно — красно-оранжевый (#ff4200)</option>
+      </select>
+      <label>Родитель (id, через запятую)</label>
+      <input id="f-parents" type="text" placeholder="ROOT">
+      <div class="row">
+        <button id="modal-delete" type="button" class="danger" style="display:none;">Удалить</button>
+        <button id="modal-cancel" type="button">Отмена</button>
+        <button id="modal-ok" type="button" class="primary">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="students-modal-back">
+    <div id="students-balance-controls" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+      <input id="pts-email" type="email" placeholder="email студента"
+            style="flex:1;min-width:180px;background:var(--input-bg);color:var(--fg);
+                    border:1px solid var(--input-border);border-radius:4px;
+                    padding:6px 8px;font-size:12px;">
+      <input id="pts-delta" type="number" value="1" min="1"
+            style="width:70px;background:var(--input-bg);color:var(--fg);
+                    border:1px solid var(--input-border);border-radius:4px;
+                    padding:6px 8px;font-size:12px;">
+      <button id="btn-add-points-manual" type="button">Начислить</button>
+    </div>
+    <div id="students-modal">
+      <h2>Прогресс студентов</h2>
+      <div id="students-progress-body">Загрузка…</div>
+      <div class="row">
+        <button id="students-modal-close" type="button">Закрыть</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
