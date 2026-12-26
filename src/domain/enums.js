@@ -11,9 +11,9 @@
  * @enum {string}
  */
 export const NodeStatus = Object.freeze({
-  LOCKED:    "locked",
-  AVAILABLE: "available",
-  MASTERED:  "mastered",
+    LOCKED: "locked",
+    AVAILABLE: "available",
+    MASTERED: "mastered",
 });
 
 /**
@@ -28,10 +28,10 @@ export const NodeStatus = Object.freeze({
  * @enum {string}
  */
 export const NodeSize = Object.freeze({
-  SMALL: "small",
-  SKILL: "skill",
-  FORK:  "fork",
-  BOSS:  "boss",
+    SMALL: "small",
+    SKILL: "skill",
+    FORK: "fork",
+    BOSS: "boss",
 });
 
 /**
@@ -45,7 +45,7 @@ export const NodeSize = Object.freeze({
  * @enum {string}
  */
 export const Role = Object.freeze({
-  GUEST:   "guest",
-  STUDENT: "student",
-  ADMIN:   "admin",
+    GUEST: "guest",
+    STUDENT: "student",
+    ADMIN: "admin",
 });
