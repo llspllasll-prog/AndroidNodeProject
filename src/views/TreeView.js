@@ -11,586 +11,735 @@ const H = 2700;
  * View для SVG-графа.
  */
 export class TreeView {
-    /**
-     * @param {Object} deps
-     * @param {any} deps.svg
-     * @param {any} deps.wrap
-     * @param {() => any} deps.theme
-     */
-    constructor({ svg, wrap, theme }) {
-        this.svg = svg;
-        this.wrap = wrap;
-        this.theme = theme;
+  /**
+   * @param {Object} deps
+   * @param {any} deps.svg
+   * @param {any} deps.wrap
+   * @param {() => any} deps.theme
+   */
+  constructor({ svg, wrap, theme }) {
+    this.svg = svg;
+    this.wrap = wrap;
+    this.theme = theme;
 
-        /** @type {Object<string, SVGGElement>} */
-        this.nodeEls = {};
-        /** @type {Object<string, SVGPathElement>} */
-        this.linkEls = {};
-        /** @type {Set<string>} */
-        this.selected = new Set();
-        /** @type {{ x: number, y: number, w: number, h: number }} */
-        this.vb = { x: 0, y: 0, w: W, h: H };
+    /** @type {Object<string, SVGGElement>} */
+    this.nodeEls = {};
+    /** @type {Object<string, SVGPathElement>} */
+    this.linkEls = {};
+    /** @type {Set<string>} */
+    this.selected = new Set();
+    /** @type {{ x: number, y: number, w: number, h: number }} */
+    this.vb = { x: 0, y: 0, w: W, h: H };
 
-        // Колбэки
-        this.onNodeClick = null;
-        this.onNodeDblClick = null;
-        this.onNodeHover = null;
-        this.onNodeLeave = null;
-        this.onNodeDrag = null;
-        this.onNodeDragEnd = null;
-        this.onSelectionChange = null;
-        this.onCanvasPan = null;
-        this.onCanvasZoom = null;
-        this.onKey = null;
+    this.onNodeClick = null;
+    this.onNodeDblClick = null;
+    this.onNodeHover = null;
+    this.onNodeLeave = null;
+    this.onNodeDrag = null;
+    this.onNodeDragEnd = null;
+    this.onSelectionChange = null;
+    this.onCanvasPan = null;
+    this.onCanvasZoom = null;
+    this.onKey = null;
 
-        /** @type {any} */
-        this.drag = null;
-        /** @type {number | null} */
-        this.clickTimer = null;
-        /** @type {string | null} */
-        this.pendingClickId = null;
-        /** @type {boolean} */
-        this.dblClickPending = false;
+    /** @type {any} */
+    this.drag = null;
+    /** @type {number | null} */
+    this.clickTimer = null;
+    /** @type {string | null} */
+    this.pendingClickId = null;
+    /** @type {boolean} */
+    this.dblClickPending = false;
 
-        this._initSvg();
-        this._bindEvents();
-    }
+    this._initSvg();
+    this._bindEvents();
+  }
 
-    _initSvg() {
-        const defs = document.createElementNS(NS, "defs");
-        defs.innerHTML = `<filter id="selGlow">
+  _initSvg() {
+    const defs = document.createElementNS(NS, "defs");
+    defs.innerHTML = `<filter id="selGlow">
       <feGaussianBlur stdDeviation="6" result="b"/>
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>`;
-        this.svg.appendChild(defs);
+    this.svg.appendChild(defs);
 
-        const gSelection = document.createElementNS(NS, "g");
-        this.svg.appendChild(gSelection);
+    const gSelection = document.createElementNS(NS, "g");
+    this.svg.appendChild(gSelection);
 
-        this.selRect = document.createElementNS(NS, "rect");
-        this.selRect.setAttribute("fill", "rgba(229,193,90,0.08)");
-        this.selRect.setAttribute("stroke", "var(--sel-border, #e5c15a)");
-        this.selRect.setAttribute("stroke-width", "1.5");
-        this.selRect.setAttribute("stroke-dasharray", "6 4");
-        this.selRect.setAttribute("pointer-events", "none");
-        this.selRect.setAttribute("display", "none");
-        gSelection.appendChild(this.selRect);
+    this.selRect = document.createElementNS(NS, "rect");
+    this.selRect.setAttribute("fill", "rgba(229,193,90,0.08)");
+    this.selRect.setAttribute("stroke", "var(--sel-border, #e5c15a)");
+    this.selRect.setAttribute("stroke-width", "1.5");
+    this.selRect.setAttribute("stroke-dasharray", "6 4");
+    this.selRect.setAttribute("pointer-events", "none");
+    this.selRect.setAttribute("display", "none");
+    gSelection.appendChild(this.selRect);
 
-        this.gEdges = document.createElementNS(NS, "g");
-        this.gNodes = document.createElementNS(NS, "g");
-        this.gLabels = document.createElementNS(NS, "g");
-        this.svg.append(this.gEdges, this.gNodes, this.gLabels);
+    this.gEdges = document.createElementNS(NS, "g");
+    this.gNodes = document.createElementNS(NS, "g");
+    this.gLabels = document.createElementNS(NS, "g");
+    this.svg.append(this.gEdges, this.gNodes, this.gLabels);
 
-        this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  }
+
+  /** @private */
+  _bindEvents() {
+    this.wrap.addEventListener("mousedown", (e) => this._onMouseDown(e));
+    window.addEventListener("mousemove", (e) => this._onMouseMove(e));
+    window.addEventListener("mouseup", () => this._onMouseUp());
+
+    this.gNodes.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
+      this._onDblClick(e);
+    });
+
+    this.wrap.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
+    window.addEventListener("keydown", (e) => {
+      if (this.onKey) this.onKey(e);
+    });
+
+    this.gNodes.addEventListener("mousemove", (e) => {
+      const target = /** @type {Element} */ (e.target);
+      const g = target.closest("[data-id]");
+      if (!g) {
+        if (this.onNodeLeave) this.onNodeLeave();
+        return;
+      }
+      const id = /** @type {HTMLElement} */ (g).dataset.id;
+      if (this.onNodeHover) this.onNodeHover(id, e);
+    });
+    this.gNodes.addEventListener("mouseleave", () => {
+      if (this.onNodeLeave) this.onNodeLeave();
+    });
+  }
+
+  /**
+   * @param {import("../domain/Tree.js").Tree} tree
+   * @param {Set<string>} selected
+   */
+  render(tree, selected) {
+    this.selected = selected;
+
+    this.gNodes.innerHTML = "";
+    this.gLabels.innerHTML = "";
+    this.nodeEls = {};
+    this.labelEls = new WeakMap();
+
+    for (const node of tree.allNodes()) {
+      this._createNodeVisual(node);
     }
 
-    /** @private */
-    _bindEvents() {
-        this.wrap.addEventListener("mousedown", (e) => this._onMouseDown(e));
-        window.addEventListener("mousemove", (e) => this._onMouseMove(e));
-        // В _bindEvents:
-        window.addEventListener("mouseup", () => this._onMouseUp());
-        this.gNodes.addEventListener("dblclick", (e) => this._onDblClick(e));
-        this.wrap.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
-        window.addEventListener("keydown", (e) => {
-            if (this.onKey) this.onKey(e);
-        });
-
-        // Hover для тултипа
-        this.gNodes.addEventListener("mousemove", (e) => {
-            const target = /** @type {Element} */ (e.target);
-            const g = target.closest("[data-id]");
-            if (!g) {
-                if (this.onNodeLeave) this.onNodeLeave();
-                return;
-            }
-            const id = /** @type {HTMLElement} */ (g).dataset.id;
-            if (this.onNodeHover) this.onNodeHover(id, e);
-        });
-        this.gNodes.addEventListener("mouseleave", () => {
-            if (this.onNodeLeave) this.onNodeLeave();
-        });
-    } // <-- ВОТ ЭТА СКОБКА ЗАКРЫВАЕТ МЕТОД _bindEvents
-
-    /**
-     * @param {import("../domain/Tree.js").Tree} tree
-     * @param {Set<string>} selected
-     */
-    render(tree, selected) {
-        this.selected = selected;
-
-        this.gNodes.innerHTML = "";
-        this.gLabels.innerHTML = "";
-        this.nodeEls = {};
-        this.labelEls = new WeakMap();
-
-        for (const node of tree.allNodes()) {
-            this._createNodeVisual(node);
-        }
-
-        this.gEdges.innerHTML = "";
-        this.linkEls = {};
-        for (const link of tree.links) {
-            this._drawLink(link, tree);
-        }
-
-        this._refreshColors(tree, selected);
+    this.gEdges.innerHTML = "";
+    this.linkEls = {};
+    for (const link of tree.links) {
+      this._drawLink(link, tree);
     }
 
-    /**
-     * Обновить одну ноду по id (позиция и форма).
-     * @param {import("../domain/Tree.js").Tree} tree
-     * @param {string} id
-     */
-    updateNode(tree, id) {
-        const node = tree.getNode(id);
-        const oldG = this.nodeEls[id];
-        if (!node || !oldG) return;
+    this._refreshColors(tree, selected);
+  }
 
-        const oldLabel = this.labelEls.get(oldG);
-        if (oldLabel && oldLabel.parentNode) oldLabel.parentNode.removeChild(oldLabel);
-        if (oldG.parentNode) oldG.parentNode.removeChild(oldG);
+  /**
+   * Синхронизирует DOM с моделью: добавляет новые ноды/связи, удаляет исчезнувшие,
+   * обновляет цвета и выделение.
+   * @param {import("../domain/Tree.js").Tree} tree
+   * @param {Set<string>} selected
+   */
+    refreshColors(tree, selected) {
+    // 1. Удаляем DOM-элементы нод, которых больше нет
+    for (const id of Object.keys(this.nodeEls)) {
+      if (!tree.getNode(id)) {
+        const g = this.nodeEls[id];
+        if (g) {
+          const lbl = this.labelEls.get(g);
+          if (lbl && lbl.parentNode) lbl.parentNode.removeChild(lbl);
+          if (g.parentNode) g.parentNode.removeChild(g);
+        }
+        delete this.nodeEls[id];
+      }
+    }
 
+    // 2. Добавляем новые ноды
+    for (const node of tree.allNodes()) {
+      if (!this.nodeEls[node.id]) {
         this._createNodeVisual(node);
-        this._refreshColors(tree, this.selected);
+      }
     }
 
-    /**
-     * Обновить связи, касающиеся ноды.
-     * @param {import("../domain/Tree.js").Tree} tree
-     * @param {string} id
-     */
-    updateLinksFor(tree, id) {
-        for (const link of tree.links) {
-            if (link.from !== id && link.to !== id) continue;
-            const path = this.linkEls[link.id];
-            if (!path) continue;
-            path.setAttribute("d", this._linkPathD(link, tree));
-        }
+    // 3-4. Пересоздаём все связи (порядок/структура могли измениться)
+    this.gEdges.innerHTML = "";
+    this.linkEls = {};
+    for (const link of tree.links) {
+      this._drawLink(link, tree);
     }
 
-    /**
-     * Зум к точке.
-     * @param {number} factor
-     * @param {number} clientX
-     * @param {number} clientY
-     */
-    zoom(factor, clientX, clientY) {
-        const rect = this.svg.getBoundingClientRect();
-        const mx = clientX - rect.left;
-        const my = clientY - rect.top;
-        const wx = this.vb.x + (mx / rect.width) * this.vb.w;
-        const wy = this.vb.y + (my / rect.height) * this.vb.h;
-        this.vb.w *= factor;
-        this.vb.h *= factor;
-        this.vb.x = wx - (mx / rect.width) * this.vb.w;
-        this.vb.y = wy - (my / rect.height) * this.vb.h;
-        this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
-        if (this.onCanvasZoom) this.onCanvasZoom(factor, clientX, clientY);
+    // 5. Обновляем цвета и выделение
+    this._refreshColors(tree, selected);
+  }
+
+  /**
+   * @param {import("../domain/Tree.js").Tree} tree
+   * @param {string} id
+   */
+  updateNode(tree, id) {
+    const node = tree.getNode(id);
+    const oldG = this.nodeEls[id];
+    if (!node || !oldG) return;
+
+    const oldLabel = this.labelEls.get(oldG);
+    if (oldLabel && oldLabel.parentNode) oldLabel.parentNode.removeChild(oldLabel);
+    if (oldG.parentNode) oldG.parentNode.removeChild(oldG);
+
+    this._createNodeVisual(node);
+    this._refreshColors(tree, this.selected);
+  }
+
+  /**
+   * @param {import("../domain/Tree.js").Tree} tree
+   * @param {string} id
+   */
+  updateLinksFor(tree, id) {
+    for (const link of tree.links) {
+      if (link.from !== id && link.to !== id) continue;
+      const path = this.linkEls[link.id];
+      if (!path) continue;
+      path.setAttribute("d", this._linkPathD(link, tree));
+    }
+  }
+
+  /**
+   * @param {number} factor
+   * @param {number} clientX
+   * @param {number} clientY
+   */
+  zoom(factor, clientX, clientY) {
+    const rect = this.svg.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+    const wx = this.vb.x + (mx / rect.width) * this.vb.w;
+    const wy = this.vb.y + (my / rect.height) * this.vb.h;
+    this.vb.w *= factor;
+    this.vb.h *= factor;
+    this.vb.x = wx - (mx / rect.width) * this.vb.w;
+    this.vb.y = wy - (my / rect.height) * this.vb.h;
+    this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+  }
+
+  pan(dx, dy) {
+    this.vb.x += dx;
+    this.vb.y += dy;
+    this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+  }
+
+  showMessage(text) {
+    alert(text);
+  }
+
+  openEditModal() {
+    // Делегируется AdminController через onNodeDblClick
+  }
+
+  /**
+   * @param {number} clientX
+   * @param {number} clientY
+   * @returns {{ x: number, y: number }}
+   * @private
+   */
+  _screenToSvg(clientX, clientY) {
+    const pt = this.svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const ctm = this.svg.getScreenCTM();
+    if (!ctm) return { x: this.vb.x, y: this.vb.y };
+    const p = pt.matrixTransform(ctm.inverse());
+    return { x: p.x, y: p.y };
+  }
+
+  _createNodeVisual(node) {
+    const g = this._shapeFor(node);
+    this.gNodes.appendChild(g);
+    this.nodeEls[node.id] = g;
+
+    const r = node.radius();
+    const [cx, cy] = node.pos;
+    const t = this.theme();
+
+    const label = document.createElementNS(NS, "text");
+    label.setAttribute("x", String(cx));
+    label.setAttribute("y", String(cy + r + 12));
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("fill", node.size === NodeSize.BOSS ? t.labelBoss : t.labelFg);
+    label.setAttribute("font-size", node.size === NodeSize.BOSS ? "9" : "8");
+    label.setAttribute("font-weight", "bold");
+    label.setAttribute("pointer-events", "none");
+    label.textContent = node.id.length > 14 ? node.id.slice(0, 14) + "…" : node.id;
+    this.gLabels.appendChild(label);
+    if (!this.labelEls) this.labelEls = new WeakMap();
+    this.labelEls.set(g, label);
+  }
+
+  _shapeFor(node) {
+    const g = document.createElementNS(NS, "g");
+    const r = node.radius();
+    const [cx, cy] = node.pos;
+    const t = this.theme();
+
+    const makeEl = (tag, attrs) => {
+      const e = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+      return e;
+    };
+
+    if (node.size === NodeSize.SMALL) {
+      g.appendChild(makeEl("circle", {
+        cx, cy, r,
+        fill: t.nodeFill,
+        stroke: node.color,
+        "stroke-width": 1.2,
+        class: "outer",
+      }));
+      g.appendChild(makeEl("circle", { cx, cy, r: r * 0.45, fill: node.color, opacity: 0.9, class: "core" }));
+      g.appendChild(makeEl("circle", { cx: cx - r * 0.25, cy: cy - r * 0.25, r: r * 0.15, fill: "#fff", opacity: 0.7, class: "spark" }));
+
+    } else if (node.size === NodeSize.SKILL) {
+      /** @type {[number, number][]} */
+      const pts = [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
+      g.appendChild(makeEl("path", {
+        d: smoothPolygonPath(pts, 4),
+        fill: t.nodeFill,
+        stroke: node.color,
+        "stroke-width": 1.8,
+        class: "shape",
+      }));
+      const ir = r * 0.42;
+      /** @type {[number, number][]} */
+      const ipts = [[cx, cy - ir], [cx + ir, cy], [cx, cy + ir], [cx - ir, cy]];
+      g.appendChild(makeEl("path", {
+        d: smoothPolygonPath(ipts, 3),
+        fill: node.color,
+        opacity: 0.9,
+        class: "core",
+      }));
+
+    } else if (node.size === NodeSize.FORK) {
+      /** @type {[number, number][]} */
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const a = Math.PI / 3 * i - Math.PI / 2;
+        pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+      }
+      g.appendChild(makeEl("path", {
+        d: smoothPolygonPath(pts, 6),
+        fill: t.nodeFill,
+        stroke: node.color,
+        "stroke-width": 2,
+        class: "shape",
+      }));
+      g.appendChild(makeEl("circle", { cx, cy, r: r * 0.32, fill: node.color, opacity: 0.9, class: "core" }));
+
+    } else {
+      g.appendChild(makeEl("circle", { cx, cy, r: r * 1.5, fill: node.color, opacity: 0, class: "glow" }));
+      /** @type {[number, number][]} */
+      const pts = [];
+      for (let i = 0; i < 16; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.55;
+        const a = Math.PI * i / 8 - Math.PI / 2;
+        pts.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]);
+      }
+      g.appendChild(makeEl("path", {
+        d: smoothPolygonPath(pts, 6),
+        fill: t.nodeBigFill,
+        stroke: node.color,
+        "stroke-width": 2,
+        class: "star",
+      }));
     }
 
-    pan(dx, dy) {
-        this.vb.x += dx;
-        this.vb.y += dy;
-        this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+    g.appendChild(makeEl("circle", {
+      cx, cy, r: r + 6,
+      fill: "none",
+      stroke: t.selBorder,
+      "stroke-width": 3,
+      "stroke-dasharray": "6 4",
+      opacity: 0,
+      "pointer-events": "none",
+      class: "sel-ring",
+    }));
+
+    g.dataset.id = node.id;
+    g.style.cursor = "pointer";
+    return g;
+  }
+
+  _drawLink(link, tree) {
+    const fromNode = tree.getNode(link.from);
+    const toNode = tree.getNode(link.to);
+    if (!fromNode || !toNode) return;
+
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", this._linkPathD(link, tree));
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", this.theme().linkTree);
+    path.setAttribute("stroke-width", "1.2");
+    path.setAttribute("opacity", "0.65");
+    path.setAttribute("stroke-linejoin", "round");
+    path.setAttribute("stroke-linecap", "round");
+    path.dataset.from = link.from;
+    path.dataset.to = link.to;
+    path.dataset.kind = link.kind;
+    path.dataset.ring = link.ringId || "";
+    path.dataset.closing = link.isClosing ? "1" : "0";
+    path.dataset.linkId = link.id;
+
+    this.gEdges.appendChild(path);
+    this.linkEls[link.id] = path;
+  }
+
+  _linkPathD(link, tree) {
+    const nA = tree.getNode(link.from);
+    const nB = tree.getNode(link.to);
+    if (!nA || !nB) return "";
+
+    const pA = nA.pos;
+    const pB = nB.pos;
+
+    if (link.kind === "ring") {
+      const ring = tree.getRing(link.ringId || "");
+      if (ring && ring.shape === "circle") {
+        const bend = Math.max(18, (ring.radius || 100) * 0.35);
+        return arcPathOut(pA, pB, ring.center, bend);
+      }
+      return arcPath(pA, pB, 22, true);
     }
 
-    showMessage(text) {
-        alert(text);
+    if (link.kind === "exit_to_big") {
+      const ring = tree.getRing(link.ringId || "");
+      if (ring && ring.shape === "circle") {
+        const bend = Math.max(18, (ring.radius || 100) * 0.35);
+        return arcPathOut(pA, pB, ring.center, bend);
+      }
+      const cw = autoBendSign(pA, pB) > 0;
+      return arcPath(pA, pB, 22, cw);
     }
 
-    openEditModal() {
-        // Делегируется AdminController через колбэк onNodeDblClick
-    }
+    const cw = autoBendSign(pA, pB) > 0;
+    return arcPath(pA, pB, 22, cw);
+  }
 
-    _createNodeVisual(node) {
-        const g = this._shapeFor(node);
-        this.gNodes.appendChild(g);
-        this.nodeEls[node.id] = g;
+  _refreshColors(tree, selected) {
+    const t = this.theme();
 
-        const r = node.radius();
-        const [cx, cy] = node.pos;
-        const t = this.theme();
+    for (const node of tree.allNodes()) {
+      const g = this.nodeEls[node.id];
+      if (!g) continue;
 
-        const label = document.createElementNS(NS, "text");
-        label.setAttribute("x", String(cx));
-        label.setAttribute("y", String(cy + r + 12));
-        label.setAttribute("text-anchor", "middle");
-        label.setAttribute("fill", node.size === NodeSize.BOSS ? t.labelBoss : t.labelFg);
-        label.setAttribute("font-size", node.size === NodeSize.BOSS ? "9" : "8");
-        label.setAttribute("font-weight", "bold");
-        label.setAttribute("pointer-events", "none");
-        label.textContent = node.id.length > 14 ? node.id.slice(0, 14) + "…" : node.id;
-        this.gLabels.appendChild(label);
-        if (!this.labelEls) this.labelEls = new WeakMap();
-        this.labelEls.set(g, label);
-    }
+      const st = tree.getStatus(node.id);
+      const isBig = node.isBig();
 
-    _shapeFor(node) {
-        const g = document.createElementNS(NS, "g");
-        const r = node.radius();
-        const [cx, cy] = node.pos;
-        const t = this.theme();
+      g.setAttribute("opacity", st === NodeStatus.LOCKED ? (isBig ? "0.65" : "0.55") : "1");
 
-        const makeEl = (tag, attrs) => {
-            const e = document.createElementNS(NS, tag);
-            for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
-            return e;
-        };
-
-        if (node.size === NodeSize.SMALL) {
-            g.appendChild(makeEl("circle", {
-                cx, cy, r,
-                fill: t.nodeFill,
-                stroke: node.color,
-                "stroke-width": 1.2,
-                class: "outer",
-            }));
-            g.appendChild(makeEl("circle", { cx, cy, r: r * 0.45, fill: node.color, opacity: 0.9, class: "core" }));
-            g.appendChild(makeEl("circle", { cx: cx - r * 0.25, cy: cy - r * 0.25, r: r * 0.15, fill: "#fff", opacity: 0.7, class: "spark" }));
-
-        } else if (node.size === NodeSize.SKILL) {
-            /** @type {[number, number][]} */
-            const pts = [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
-            g.appendChild(makeEl("path", {
-                d: smoothPolygonPath(pts, 4),
-                fill: t.nodeFill,
-                stroke: node.color,
-                "stroke-width": 1.8,
-                class: "shape",
-            }));
-            const ir = r * 0.42;
-            /** @type {[number, number][]} */
-            const ipts = [[cx, cy - ir], [cx + ir, cy], [cx, cy + ir], [cx - ir, cy]];
-            g.appendChild(makeEl("path", {
-                d: smoothPolygonPath(ipts, 3),
-                fill: node.color,
-                opacity: 0.9,
-                class: "core",
-            }));
-
-        } else if (node.size === NodeSize.FORK) {
-            /** @type {[number, number][]} */
-            const pts = [];
-            for (let i = 0; i < 6; i++) {
-                const a = Math.PI / 3 * i - Math.PI / 2;
-                pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
-            }
-            g.appendChild(makeEl("path", {
-                d: smoothPolygonPath(pts, 6),
-                fill: t.nodeFill,
-                stroke: node.color,
-                "stroke-width": 2,
-                class: "shape",
-            }));
-            g.appendChild(makeEl("circle", { cx, cy, r: r * 0.32, fill: node.color, opacity: 0.9, class: "core" }));
-
+      const main = g.querySelector(".outer, .shape, .star");
+      if (main) {
+        if (st === NodeStatus.MASTERED) {
+          main.setAttribute("stroke", t.mastered);
+          main.setAttribute("stroke-width", "2.4");
+          main.removeAttribute("stroke-dasharray");
+          if (node.size === NodeSize.BOSS) main.setAttribute("fill", t.starDoneFill);
+        } else if (st === NodeStatus.AVAILABLE) {
+          main.setAttribute("stroke", t.available);
+          main.setAttribute("stroke-width", "2");
+          main.setAttribute("stroke-dasharray", "4 2");
         } else {
-            g.appendChild(makeEl("circle", { cx, cy, r: r * 1.5, fill: node.color, opacity: 0, class: "glow" }));
-            /** @type {[number, number][]} */
-            const pts = [];
-            for (let i = 0; i < 16; i++) {
-                const rad = i % 2 === 0 ? r : r * 0.55;
-                const a = Math.PI * i / 8 - Math.PI / 2;
-                pts.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]);
-            }
-            g.appendChild(makeEl("path", {
-                d: smoothPolygonPath(pts, 6),
-                fill: t.nodeBigFill,
-                stroke: node.color,
-                "stroke-width": 2,
-                class: "star",
-            }));
+          main.setAttribute("stroke", node.color);
+          main.setAttribute("stroke-width", node.size === NodeSize.SMALL ? "1.4" : "1.6");
+          main.removeAttribute("stroke-dasharray");
         }
+      }
 
-        g.appendChild(makeEl("circle", {
-            cx, cy, r: r + 6,
-            fill: "none",
-            stroke: t.selBorder,
-            "stroke-width": 3,
-            "stroke-dasharray": "6 4",
-            opacity: 0,
-            "pointer-events": "none",
-            class: "sel-ring",
-        }));
+      if (node.size === NodeSize.BOSS) {
+        const glow = g.querySelector(".glow");
+        if (glow) glow.setAttribute("opacity", st === NodeStatus.MASTERED ? "0.15" : "0");
+      }
 
-        g.dataset.id = node.id;
-        g.style.cursor = "pointer";
-        return g;
+      const selRing = g.querySelector(".sel-ring");
+      if (selRing) {
+        selRing.setAttribute("stroke", t.selBorder);
+        selRing.setAttribute("opacity", selected.has(node.id) ? "0.95" : "0");
+        selRing.setAttribute("stroke-width", selected.has(node.id) ? "3.5" : "0");
+      }
     }
 
-    _drawLink(link, tree) {
-        const fromNode = tree.getNode(link.from);
-        const toNode = tree.getNode(link.to);
-        if (!fromNode || !toNode) return;
+    this.gEdges.querySelectorAll("path").forEach((l) => {
+      const path = /** @type {SVGPathElement} */ (l);
+      const kind = path.dataset.kind;
+      const from = path.dataset.from;
+      const to = path.dataset.to;
+      const ringId = path.dataset.ring;
+      const closing = path.dataset.closing === "1";
 
-        const path = document.createElementNS(NS, "path");
-        path.setAttribute("d", this._linkPathD(link, tree));
-        path.setAttribute("fill", "none");
-        path.setAttribute("stroke", this.theme().linkTree);
-        path.setAttribute("stroke-width", "1.2");
-        path.setAttribute("opacity", "0.65");
-        path.setAttribute("stroke-linejoin", "round");
-        path.setAttribute("stroke-linecap", "round");
-        path.dataset.from = link.from;
-        path.dataset.to = link.to;
-        path.dataset.kind = link.kind;
-        path.dataset.ring = link.ringId || "";
-        path.dataset.closing = link.isClosing ? "1" : "0";
-        path.dataset.linkId = link.id;
+      if (kind === "ring") {
+        const ring = tree.getRing(ringId || "");
+        if (!ring) return;
+        const allMastered = ring.small.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
+        const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+        const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
+        if (closing) {
+          if (allMastered) {
+            path.setAttribute("stroke", t.linkDone);
+            path.setAttribute("opacity", "0.95");
+            path.setAttribute("stroke-width", "2.2");
+            path.removeAttribute("stroke-dasharray");
+          } else {
+            path.setAttribute("stroke", t.linkIdle);
+            path.setAttribute("opacity", "0.45");
+            path.setAttribute("stroke-dasharray", "6 4");
+          }
+        } else {
+          if (aM && bM) {
+            path.setAttribute("stroke", t.linkDone);
+            path.setAttribute("opacity", "0.9");
+            path.setAttribute("stroke-width", "1.8");
+          } else if (aM || bM) {
+            path.setAttribute("stroke", t.linkMid);
+            path.setAttribute("opacity", "0.7");
+          } else {
+            path.setAttribute("stroke", t.linkTree);
+            path.setAttribute("opacity", "0.55");
+          }
+        }
+      } else if (kind === "exit_to_big") {
+        const ring = tree.getRing(ringId || "");
+        if (!ring) return;
+        const allMastered = ring.bigParents.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
+        if (allMastered) {
+          path.setAttribute("stroke", t.linkDone);
+          path.setAttribute("opacity", "0.95");
+          path.setAttribute("stroke-width", "2");
+          path.removeAttribute("stroke-dasharray");
+        } else {
+          path.setAttribute("stroke", t.linkIdle);
+          path.setAttribute("opacity", "0.4");
+          path.setAttribute("stroke-dasharray", "6 4");
+        }
+      } else if (kind === "tree") {
+        if (tree.getStatus(from || "") === NodeStatus.MASTERED && tree.getStatus(to || "") === NodeStatus.MASTERED) {
+          path.setAttribute("stroke", t.linkDone);
+          path.setAttribute("opacity", "0.9");
+          path.setAttribute("stroke-width", "1.6");
+        } else if (tree.getStatus(from || "") === NodeStatus.MASTERED) {
+          path.setAttribute("stroke", t.linkMid);
+          path.setAttribute("opacity", "0.65");
+        } else {
+          path.setAttribute("stroke", t.linkIdle);
+          path.setAttribute("opacity", "0.35");
+        }
+      }
+    });
+  }
 
-        this.gEdges.appendChild(path);
-        this.linkEls[link.id] = path;
+  _onMouseDown(e) {
+    const target = /** @type {Element} */ (e.target);
+    const g = target.closest("[data-id]");
+    if (g && e.button === 0) {
+      const id = /** @type {HTMLElement} */ (g).dataset.id;
+
+      if (this.clickTimer) {
+        clearTimeout(this.clickTimer);
+        this.clickTimer = null;
+        this.dblClickPending = true;
+      }
+
+      if (e.shiftKey) {
+        if (this.selected.has(id)) this.selected.delete(id);
+        else this.selected.add(id);
+      } else {
+        if (!(this.selected.has(id) && this.selected.size > 1)) {
+          this.selected.clear();
+          this.selected.add(id);
+        }
+      }
+      if (this.onSelectionChange) this.onSelectionChange(new Set(this.selected));
+
+      this.drag = {
+        kind: "node",
+        nodeId: id,
+        start: { x: e.clientX, y: e.clientY },
+        moved: false,
+        shift: e.shiftKey,
+      };
+      return;
     }
 
-    _linkPathD(link, tree) {
-        const nA = tree.getNode(link.from);
-        const nB = tree.getNode(link.to);
-        if (!nA || !nB) return "";
-
-        const pA = nA.pos;
-        const pB = nB.pos;
-
-        if (link.kind === "ring") {
-            const ring = tree.getRing(link.ringId || "");
-            if (ring && ring.shape === "circle") {
-                const bend = Math.max(18, (ring.radius || 100) * 0.35);
-                return arcPathOut(pA, pB, ring.center, bend);
-            }
-            return arcPath(pA, pB, 22, true);
-        }
-
-        if (link.kind === "exit_to_big") {
-            const ring = tree.getRing(link.ringId || "");
-            if (ring && ring.shape === "circle") {
-                const bend = Math.max(18, (ring.radius || 100) * 0.35);
-                return arcPathOut(pA, pB, ring.center, bend);
-            }
-            const cw = autoBendSign(pA, pB) > 0;
-            return arcPath(pA, pB, 22, cw);
-        }
-
-        const cw = autoBendSign(pA, pB) > 0;
-        return arcPath(pA, pB, 22, cw);
+    if (this.clickTimer) {
+      clearTimeout(this.clickTimer);
+      this.clickTimer = null;
     }
 
-    _refreshColors(tree, selected) {
-        const t = this.theme();
-
-        for (const node of tree.allNodes()) {
-            const g = this.nodeEls[node.id];
-            if (!g) continue;
-
-            const st = tree.getStatus(node.id);
-            const isBig = node.isBig();
-
-            g.setAttribute("opacity", st === NodeStatus.LOCKED ? (isBig ? "0.65" : "0.55") : "1");
-
-            const main = g.querySelector(".outer, .shape, .star");
-            if (main) {
-                if (st === NodeStatus.MASTERED) {
-                    main.setAttribute("stroke", t.mastered);
-                    main.setAttribute("stroke-width", "2.4");
-                    main.removeAttribute("stroke-dasharray");
-                    if (node.size === NodeSize.BOSS) main.setAttribute("fill", t.starDoneFill);
-                } else if (st === NodeStatus.AVAILABLE) {
-                    main.setAttribute("stroke", t.available);
-                    main.setAttribute("stroke-width", "2");
-                    main.setAttribute("stroke-dasharray", "4 2");
-                } else {
-                    main.setAttribute("stroke", node.color);
-                    main.setAttribute("stroke-width", node.size === NodeSize.SMALL ? "1.4" : "1.6");
-                    main.removeAttribute("stroke-dasharray");
-                }
-            }
-
-            if (node.size === NodeSize.BOSS) {
-                const glow = g.querySelector(".glow");
-                if (glow) glow.setAttribute("opacity", st === NodeStatus.MASTERED ? "0.15" : "0");
-            }
-
-            const selRing = g.querySelector(".sel-ring");
-            if (selRing) {
-                selRing.setAttribute("stroke", t.selBorder);
-                selRing.setAttribute("opacity", selected.has(node.id) ? "0.95" : "0");
-                selRing.setAttribute("stroke-width", selected.has(node.id) ? "3.5" : "0");
-            }
-            if (selected.has(node.id)) g.setAttribute("filter", "url(#selGlow)");
-            else g.removeAttribute("filter");
-        }
-
-        this.gEdges.querySelectorAll("path").forEach((l) => {
-            const path = /** @type {SVGPathElement} */ (l);
-            const kind = path.dataset.kind;
-            const from = path.dataset.from;
-            const to = path.dataset.to;
-            const ringId = path.dataset.ring;
-            const closing = path.dataset.closing === "1";
-
-            if (kind === "ring") {
-                const ring = tree.getRing(ringId || "");
-                if (!ring) return;
-                const allMastered = ring.small.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
-                const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
-                const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
-                if (closing) {
-                    if (allMastered) {
-                        path.setAttribute("stroke", t.linkDone);
-                        path.setAttribute("opacity", "0.95");
-                        path.setAttribute("stroke-width", "2.2");
-                        path.removeAttribute("stroke-dasharray");
-                    } else {
-                        path.setAttribute("stroke", t.linkIdle);
-                        path.setAttribute("opacity", "0.45");
-                        path.setAttribute("stroke-dasharray", "6 4");
-                    }
-                } else {
-                    if (aM && bM) {
-                        path.setAttribute("stroke", t.linkDone);
-                        path.setAttribute("opacity", "0.9");
-                        path.setAttribute("stroke-width", "1.8");
-                    } else if (aM || bM) {
-                        path.setAttribute("stroke", t.linkMid);
-                        path.setAttribute("opacity", "0.7");
-                    } else {
-                        path.setAttribute("stroke", t.linkTree);
-                        path.setAttribute("opacity", "0.55");
-                    }
-                }
-            } else if (kind === "exit_to_big") {
-                const ring = tree.getRing(ringId || "");
-                if (!ring) return;
-                const allMastered = ring.bigParents.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
-                if (allMastered) {
-                    path.setAttribute("stroke", t.linkDone);
-                    path.setAttribute("opacity", "0.95");
-                    path.setAttribute("stroke-width", "2");
-                    path.removeAttribute("stroke-dasharray");
-                } else {
-                    path.setAttribute("stroke", t.linkIdle);
-                    path.setAttribute("opacity", "0.4");
-                    path.setAttribute("stroke-dasharray", "6 4");
-                }
-            } else if (kind === "tree") {
-                if (tree.getStatus(from || "") === NodeStatus.MASTERED && tree.getStatus(to || "") === NodeStatus.MASTERED) {
-                    path.setAttribute("stroke", t.linkDone);
-                    path.setAttribute("opacity", "0.9");
-                    path.setAttribute("stroke-width", "1.6");
-                } else if (tree.getStatus(from || "") === NodeStatus.MASTERED) {
-                    path.setAttribute("stroke", t.linkMid);
-                    path.setAttribute("opacity", "0.65");
-                } else {
-                    path.setAttribute("stroke", t.linkIdle);
-                    path.setAttribute("opacity", "0.35");
-                }
-            }
-        });
+    if (e.shiftKey) {
+      const sp = this._screenToSvg(e.clientX, e.clientY);
+      this.drag = {
+        kind: "select",
+        startSvg: sp,
+        currentSvg: sp,
+        baseSelected: new Set(this.selected),
+      };
+      this.selRect.setAttribute("x", String(sp.x));
+      this.selRect.setAttribute("y", String(sp.y));
+      this.selRect.setAttribute("width", "0");
+      this.selRect.setAttribute("height", "0");
+      this.selRect.setAttribute("display", "block");
+      return;
     }
 
-    _onMouseDown(e) {
-        const target = /** @type {Element} */ (e.target);
-        const g = target.closest("[data-id]");
-        if (g && e.button === 0) {
-            const id = /** @type {HTMLElement} */ (g).dataset.id;
-            if (this.clickTimer) {
-                clearTimeout(this.clickTimer);
-                this.clickTimer = null;
-                this.dblClickPending = true;
-            }
-            if (!e.shiftKey) {
-                this.selected.clear();
-                this.selected.add(id);
-                if (this.onSelectionChange) this.onSelectionChange(new Set(this.selected));
-            }
-            this.drag = { kind: "node", nodeId: id, start: { x: e.clientX, y: e.clientY }, moved: false };
-            return;
-        }
+    this.selected.clear();
+    if (this.onSelectionChange) this.onSelectionChange(new Set());
+    this.drag = {
+      kind: "pan",
+      start: { x: e.clientX, y: e.clientY },
+      vbStart: { x: this.vb.x, y: this.vb.y },
+    };
+    this.wrap.classList.add("panning");
+  }
 
-        if (this.clickTimer) {
-            clearTimeout(this.clickTimer);
+  _onMouseMove(e) {
+    if (!this.drag) return;
+
+    if (this.drag.kind === "pan") {
+      const rect = this.svg.getBoundingClientRect();
+      const dx = (e.clientX - this.drag.start.x) * (this.vb.w / rect.width);
+      const dy = (e.clientY - this.drag.start.y) * (this.vb.h / rect.height);
+      this.pan(-dx, -dy);
+      this.drag.start = { x: e.clientX, y: e.clientY };
+      return;
+    }
+
+    if (this.drag.kind === "select") {
+      this.drag.currentSvg = this._screenToSvg(e.clientX, e.clientY);
+      /** @type {{ x: number, y: number }} */
+      const s = this.drag.startSvg;
+      /** @type {{ x: number, y: number }} */
+      const c = this.drag.currentSvg;
+      const x = Math.min(s.x, c.x);
+      const y = Math.min(s.y, c.y);
+      const w = Math.abs(s.x - c.x);
+      const h = Math.abs(s.y - c.y);
+      this.selRect.setAttribute("x", String(x));
+      this.selRect.setAttribute("y", String(y));
+      this.selRect.setAttribute("width", String(w));
+      this.selRect.setAttribute("height", String(h));
+
+      const sx1 = x, sy1 = y, sx2 = x + w, sy2 = y + h;
+      const base = this.drag.baseSelected || new Set();
+      for (const [id, g] of Object.entries(this.nodeEls)) {
+        const bbox = g.getBBox();
+        const cx = bbox.x + bbox.width / 2;
+        const cy = bbox.y + bbox.height / 2;
+        const hit = (cx >= sx1 && cx <= sx2 && cy >= sy1 && cy <= sy2);
+        const on = hit || base.has(id);
+        const ring = g.querySelector(".sel-ring");
+        if (ring) {
+          ring.setAttribute("opacity", on ? "0.95" : "0");
+          ring.setAttribute("stroke-width", on ? "3.5" : "0");
+        }
+      }
+      return;
+    }
+
+    if (this.drag.kind === "node") {
+      const dx = e.clientX - this.drag.start.x;
+      const dy = e.clientY - this.drag.start.y;
+      if (!this.drag.moved && Math.hypot(dx, dy) < 4) return;
+      this.drag.moved = true;
+      this.wrap.classList.add("dragging-node");
+
+      const rect = this.svg.getBoundingClientRect();
+      const dxSvg = dx * (this.vb.w / rect.width);
+      const dySvg = dy * (this.vb.h / rect.height);
+
+      if (this.onNodeDrag) this.onNodeDrag(this.drag.nodeId, dxSvg, dySvg);
+      this.drag.start = { x: e.clientX, y: e.clientY };
+    }
+  }
+
+  _onMouseUp() {
+    if (!this.drag) return;
+
+    if (this.drag.kind === "pan") {
+      this.wrap.classList.remove("panning");
+      this.drag = null;
+      return;
+    }
+
+    if (this.drag.kind === "select") {
+      this.selRect.setAttribute("display", "none");
+      /** @type {{ x: number, y: number }} */
+      const s = this.drag.startSvg;
+      /** @type {{ x: number, y: number }} */
+      const c = this.drag.currentSvg;
+      const sx1 = Math.min(s.x, c.x), sy1 = Math.min(s.y, c.y);
+      const sx2 = Math.max(s.x, c.x), sy2 = Math.max(s.y, c.y);
+      const picked = new Set(this.drag.baseSelected || []);
+      for (const [id, g] of Object.entries(this.nodeEls)) {
+        const bbox = g.getBBox();
+        const cx = bbox.x + bbox.width / 2;
+        const cy = bbox.y + bbox.height / 2;
+        if (cx >= sx1 && cx <= sx2 && cy >= sy1 && cy <= sy2) picked.add(id);
+      }
+      this.selected = picked;
+      if (this.onSelectionChange) this.onSelectionChange(new Set(this.selected));
+      this.drag = null;
+      return;
+    }
+
+    if (this.drag.kind === "node") {
+      this.wrap.classList.remove("dragging-node");
+      if (!this.drag.moved) {
+        const id = this.drag.nodeId;
+        if (this.dblClickPending) {
+          this.dblClickPending = false;
+        } else if (!this.drag.shift) {
+          this.pendingClickId = id;
+          this.clickTimer = window.setTimeout(() => {
             this.clickTimer = null;
+            const clickId = this.pendingClickId;
+            this.pendingClickId = null;
+            if (clickId && this.onNodeClick) this.onNodeClick(clickId);
+          }, 260);
         }
-        if (!e.shiftKey) {
-            this.selected.clear();
-            if (this.onSelectionChange) this.onSelectionChange(new Set());
-        }
-        this.drag = {
-            kind: "pan",
-            start: { x: e.clientX, y: e.clientY },
-            vbStart: { x: this.vb.x, y: this.vb.y },
-        };
-        this.wrap.classList.add("panning");
+      } else {
+        if (this.onNodeDragEnd) this.onNodeDragEnd();
+      }
+      this.drag = null;
     }
+  }
 
-    _onMouseMove(e) {
-        if (!this.drag) return;
+  _onDblClick(e) {
+    const target = /** @type {Element} */ (e.target);
+    const g = target.closest("[data-id]");
+    if (!g) return;
+    const id = /** @type {HTMLElement} */ (g).dataset.id;
+    if (this.onNodeDblClick) this.onNodeDblClick(id);
+  }
 
-        if (this.drag.kind === "pan") {
-            const rect = this.svg.getBoundingClientRect();
-            const dx = (e.clientX - this.drag.start.x) * (this.vb.w / rect.width);
-            const dy = (e.clientY - this.drag.start.y) * (this.vb.h / rect.height);
-            this.pan(-dx, -dy);
-            return;
-        }
+  _onWheel(e) {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1.1 : 0.9;
+    this.zoom(factor, e.clientX, e.clientY);
+  }
 
-        if (this.drag.kind === "node") {
-            const dx = e.clientX - this.drag.start.x;
-            const dy = e.clientY - this.drag.start.y;
-            if (!this.drag.moved && Math.hypot(dx, dy) < 4) return;
-            this.drag.moved = true;
-            this.wrap.classList.add("dragging-node");
-
-            const rect = this.svg.getBoundingClientRect();
-            const dxSvg = dx * (this.vb.w / rect.width);
-            const dySvg = dy * (this.vb.h / rect.height);
-
-            if (this.onNodeDrag) this.onNodeDrag(this.drag.nodeId, dxSvg, dySvg);
-            this.drag.start = { x: e.clientX, y: e.clientY };
-        }
+  /**
+   * @param {Set<string>} selected
+   */
+  updateSelection(selected) {
+    this.selected = selected;
+    for (const [id, g] of Object.entries(this.nodeEls)) {
+      const on = selected.has(id);
+      const ring = g.querySelector(".sel-ring");
+      if (ring) {
+        ring.setAttribute("stroke", this.theme().selBorder);
+        ring.setAttribute("opacity", on ? "0.95" : "0");
+        ring.setAttribute("stroke-width", on ? "3.5" : "0");
+      }
     }
-
-    _onMouseUp() {
-        if (!this.drag) return;
-
-        if (this.drag.kind === "pan") {
-            this.wrap.classList.remove("panning");
-            this.drag = null;
-            return;
-        }
-
-        if (this.drag.kind === "node") {
-            this.wrap.classList.remove("dragging-node");
-            if (!this.drag.moved) {
-                const id = this.drag.nodeId;
-                if (this.dblClickPending) {
-                    this.dblClickPending = false;
-                } else {
-                    this.pendingClickId = id;
-                    this.clickTimer = window.setTimeout(() => {
-                        this.clickTimer = null;
-                        const clickId = this.pendingClickId;
-                        this.pendingClickId = null;
-                        if (clickId && this.onNodeClick) this.onNodeClick(clickId);
-                    }, 260);
-                }
-            } else {
-                if (this.onNodeDragEnd) this.onNodeDragEnd();
-            }
-            this.drag = null;
-        }
-    }
-
-    _onDblClick(e) {
-        const target = /** @type {Element} */ (e.target);
-        const g = target.closest("[data-id]");
-        if (!g) return;
-        const id = /** @type {HTMLElement} */ (g).dataset.id;
-        if (this.onNodeDblClick) this.onNodeDblClick(id);
-    }
-
-    _onWheel(e) {
-        e.preventDefault();
-        const factor = e.deltaY > 0 ? 1.1 : 0.9;
-        this.zoom(factor, e.clientX, e.clientY);
-    }
+  }
 }

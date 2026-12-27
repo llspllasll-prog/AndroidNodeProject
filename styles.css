@@ -407,3 +407,21 @@ body.theme-light #modal button.danger:hover { background: #f7d0d0; }
 
 #wrap { touch-action: none; }
 svg   { touch-action: none; }
+
+/* ============================================================
+   Анимация ауры для доступных нод
+   ============================================================ */
+@keyframes pulse-aura {
+  0%   { opacity: 0.0; stroke-width: 2; }
+  50%  { opacity: 0.55; stroke-width: 6; }
+  100% { opacity: 0.0; stroke-width: 2; }
+}
+
+.aura {
+  animation: pulse-aura 1.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura { animation: none; opacity: 0; }
+}

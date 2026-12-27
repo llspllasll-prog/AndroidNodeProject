@@ -1,11 +1,10 @@
 // @ts-check
 
 import { Node } from "../domain/Node.js";
+import { Ring } from "../domain/Ring.js";
 
 /**
  * Контроллер админ-операций.
- *
- * CRUD нод, работа с кольцами, сброс/демо прогресса, студенты.
  */
 export class AdminController {
   /**
@@ -25,7 +24,6 @@ export class AdminController {
     this.modalView = modalView;
     this.studentsView = studentsView;
 
-    // Подписка на сабмит и удаление из модалки
     this.modalView.onSubmit = (formData) => this.saveNode(formData);
     this.modalView.onDelete = (id) => this.deleteNode(id);
   }
@@ -47,7 +45,6 @@ export class AdminController {
   }
 
   /**
-   * Сохранить ноду из модалки.
    * @param {Object} formData
    */
   async saveNode(formData) {
@@ -58,7 +55,6 @@ export class AdminController {
 
     if (!id) { this.modalView.showMessage("Укажи ID"); return; }
 
-    // Валидация родителей
     for (const p of parents) {
       if (p === id) { this.modalView.showMessage("Узел не может быть родителем сам себе."); return; }
       if (!tree.getNode(p)) { this.modalView.showMessage("Родитель не найден: " + p); return; }
@@ -69,8 +65,16 @@ export class AdminController {
     if (mode === "add") {
       if (tree.getNode(id)) { this.modalView.showMessage("ID уже существует"); return; }
       const parent = tree.getNode(parents[0]);
+      /** @type {[number, number]} */
       let pos = [1200, 1200];
-      if (parent) pos = [parent.pos[0] + 160, parent.pos[1] + 60];
+      if (parent) {
+        pos = [parent.pos[0] + 160, parent.pos[1] + 60];
+      } else {
+        // Нода без родителей — ставим рядом с ROOT (или с небольшим смещением)
+        const root = tree.getNode("ROOT");
+        if (root) pos = [root.pos[0] + 200, root.pos[1] + 100];
+        else pos = [1400, 1300];
+      }
 
       const node = new Node({ id, title, sub, task, skill, size, color, parents, pos, attachment });
       tree.addNode(node);
@@ -98,6 +102,9 @@ export class AdminController {
     this.modalView.close();
   }
 
+  /**
+   * @param {string} id
+   */
   async deleteNode(id) {
     if (!this.authService.isAdmin()) return;
     if (id === "ROOT") return;
@@ -108,7 +115,6 @@ export class AdminController {
       return;
     }
 
-    // Убираем из колец
     tree.rings.forEach(r => {
       r.small = r.small.filter(s => s !== id);
       if (r.exit === id) r.exit = null;
@@ -121,6 +127,10 @@ export class AdminController {
     tree.enforceConsistency();
     tree.recalcAvailable();
 
+    if (this.treeService.deleteNode) {
+      await this.treeService.deleteNode(id);
+    }
+
     await this.treeService.saveNodes(tree);
     await this.treeService.saveRings(tree);
     await this.treeService.saveProgress(tree);
@@ -129,36 +139,225 @@ export class AdminController {
   }
 
   // ============================================================
-  // Кольца (минимально — потом расширим)
+  // Кольца
   // ============================================================
+
+  _nextRingId(prefix = "R_") {
+    const tree = this.treeStore.getTree();
+    let i = 1;
+    while (tree.rings.some(r => r.id === prefix + i)) i++;
+    return prefix + i;
+  }
 
   createRingFromSelection() {
     if (!this.authService.isAdmin()) return;
-    const selected = [...this.treeStore.getSelected()].filter(id => this.treeStore.getTree().getNode(id));
+    const tree = this.treeStore.getTree();
+    const selected = [...this.treeStore.getSelected()].filter(id => tree.getNode(id));
     if (selected.length < 2) {
       alert("Выдели минимум 2 ноды, чтобы создать кольцо.");
       return;
     }
-    // TODO: перенести логику из app.js
-    alert("Создание кольца: TODO (логика из app.js)");
+
+    // Если ноды уже в других кольцах — убираем их оттуда
+    tree.rings.forEach(r => {
+      r.small = r.small.filter(s => !selected.includes(s));
+      if (r.exit && selected.includes(r.exit)) r.exit = null;
+      if (r.big && selected.includes(r.big)) r.big = null;
+    });
+
+    const big = selected.find(id => tree.getNode(id)?.size === "boss") || null;
+    const smalls = big ? selected.filter(id => id !== big) : selected.slice();
+
+    if (big) {
+      const bigNode = tree.getNode(big);
+      if (bigNode) {
+        bigNode.parents = bigNode.parents || [];
+        smalls.forEach(s => { if (!bigNode.parents.includes(s)) bigNode.parents.push(s); });
+      }
+    }
+
+    const pts = (smalls.length ? smalls : selected)
+      .map(id => tree.getNode(id))
+      .filter(Boolean)
+      .map(n => n.pos);
+    if (!pts.length) return;
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    const rad = pts.reduce((s, p) => s + Math.hypot(p[0] - cx, p[1] - cy), 0) / pts.length;
+
+    const ring = new Ring({
+      id: this._nextRingId(),
+      center: [cx, cy],
+      radius: rad || 100,
+      small: smalls.slice(),
+      big: big,
+      exit: smalls[0] || null,
+      bigParents: smalls.slice(),
+      terminal: false,
+      shape: "custom",
+    });
+    tree.addRing(ring);
+
+    tree.buildLinks();
+    tree.enforceConsistency();
+    tree.recalcAvailable();
+
+    this.treeStore.notify();
+    this.treeService.saveRings(tree);
+    this.treeService.saveNodes(tree);
+    this.treeService.savePositions(tree);
   }
 
   deleteRingFromSelection() {
     if (!this.authService.isAdmin()) return;
-    // TODO
-    alert("Удаление кольца: TODO");
+    const tree = this.treeStore.getTree();
+    const ids = new Set([...this.treeStore.getSelected()]);
+    const affected = tree.rings.filter(r => r.small.some(s => ids.has(s)) || (r.big && ids.has(r.big)));
+    if (affected.length === 0) {
+      alert("Среди выделенных нет нод, входящих в кольцо. Выдели любую ноду кольца и нажми ещё раз.");
+      return;
+    }
+
+    for (let i = tree.rings.length - 1; i >= 0; i--) {
+      const r = tree.rings[i];
+      if (affected.includes(r)) tree.rings.splice(i, 1);
+    }
+
+    tree.buildLinks();
+    tree.enforceConsistency();
+    tree.recalcAvailable();
+
+    this.treeStore.notify();
+    this.treeService.saveRings(tree);
+    this.treeService.savePositions(tree);
+    this.treeService.saveNodes(tree);
   }
 
   assignBigFromSelection() {
     if (!this.authService.isAdmin()) return;
-    // TODO
-    alert("Назначить big: TODO");
+    const tree = this.treeStore.getTree();
+    const ids = [...this.treeStore.getSelected()].filter(id => tree.getNode(id));
+    if (ids.length < 2) {
+      alert("Выдели big-ноду (boss) и хотя бы одну small-ноду кольца.");
+      return;
+    }
+    const bigId = ids.find(id => tree.getNode(id)?.size === "boss");
+    if (!bigId) {
+      alert("Среди выделенных нет boss-ноды. Сделай нужную ноду типом boss в модалке.");
+      return;
+    }
+    const smalls = ids.filter(id => id !== bigId);
+
+    let ring = tree.rings.find(r => r.small.some(s => smalls.includes(s)));
+    if (!ring) {
+      ring = new Ring({
+        id: this._nextRingId(),
+        center: [0, 0],
+        radius: 100,
+        small: smalls.slice(),
+        big: bigId,
+        exit: smalls[0] || null,
+        bigParents: smalls.slice(),
+        terminal: false,
+        shape: "custom",
+      });
+      tree.addRing(ring);
+    } else {
+      ring.big = bigId;
+      ring.small = smalls.slice();
+      ring.exit = smalls[0] || null;
+      ring.bigParents = smalls.slice();
+    }
+
+    const bigNode = tree.getNode(bigId);
+    if (bigNode) {
+      bigNode.parents = bigNode.parents || [];
+      smalls.forEach(s => { if (!bigNode.parents.includes(s)) bigNode.parents.push(s); });
+    }
+
+    const pts = smalls.map(id => tree.getNode(id)).filter(Boolean).map(n => n.pos);
+    if (pts.length) {
+      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+      const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      const rad = pts.reduce((s, p) => s + Math.hypot(p[0] - cx, p[1] - cy), 0) / pts.length;
+      ring.center = [cx, cy];
+      ring.radius = rad || ring.radius;
+    }
+
+    tree.buildLinks();
+    tree.enforceConsistency();
+    tree.recalcAvailable();
+
+    this.treeStore.notify();
+    this.treeService.saveRings(tree);
+    this.treeService.savePositions(tree);
+    this.treeService.saveNodes(tree);
   }
 
+  /**
+   * @param {"circle" | "custom"} shape
+   */
   setRingShape(shape) {
     if (!this.authService.isAdmin()) return;
-    // TODO
-    alert("Форма кольца: TODO (" + shape + ")");
+    const tree = this.treeStore.getTree();
+    const ringIds = new Set();
+    this.treeStore.getSelected().forEach(id => {
+      tree.rings.forEach(r => {
+        if (r.small.includes(id) || r.big === id) ringIds.add(r.id);
+      });
+    });
+    if (ringIds.size === 0) {
+      alert("Выдели ноду кольца (или несколько), чтобы задать форму.");
+      return;
+    }
+
+    ringIds.forEach(rid => {
+      const r = tree.getRing(rid);
+      if (!r || !r.small || r.small.length === 0) return;
+      r.shape = shape;
+
+      if (shape === "circle") {
+        const pts = r.small.map(id => tree.getNode(id)).filter(Boolean).map(n => n.pos);
+        if (pts.length < 2) return;
+        const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+        const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+
+        let rad = pts.reduce((s, p) => s + Math.hypot(p[0] - cx, p[1] - cy), 0) / pts.length;
+        if (!rad || rad < 20) rad = 140;
+
+        const angles = r.small.map(id => {
+          const n = tree.getNode(id);
+          if (!n) return 0;
+          return Math.atan2(n.pos[1] - cy, n.pos[0] - cx);
+        });
+        const order = r.small.map((id, i) => ({ id, a: angles[i] }))
+          .map(o => ({ ...o, a: o.a < 0 ? o.a + Math.PI * 2 : o.a }))
+          .sort((x, y) => x.a - y.a);
+
+        r.small = order.map(o => o.id);
+
+        const n = r.small.length;
+        const start = order[0].a;
+        r.small.forEach((id, i) => {
+          const node = tree.getNode(id);
+          if (!node) return;
+          const a = start + (2 * Math.PI) * (i / n);
+          node.pos = [cx + rad * Math.cos(a), cy + rad * Math.sin(a)];
+        });
+
+        if (r.big && tree.getNode(r.big)) {
+          tree.getNode(r.big).pos = [cx, cy];
+        }
+
+        r.center = [cx, cy];
+        r.radius = rad;
+      }
+    });
+
+    tree.buildLinks();
+    this.treeStore.notify();
+    this.treeService.saveRings(tree);
+    this.treeService.savePositions(tree);
   }
 
   // ============================================================

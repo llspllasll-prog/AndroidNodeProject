@@ -21,11 +21,23 @@ export class TreeController {
     this.treeView = treeView;
     this.tooltipView = tooltipView;
 
+    /** @type {any} */
+    this._renderedTree = null;
+
     /** @type {((id: string) => void) | null} */
     this.onEditRequest = null;
 
     this.treeStore.subscribe(() => {
-      this.treeView.render(this.treeStore.getTree(), this.treeStore.getSelected());
+      const tree = this.treeStore.getTree();
+      const selected = this.treeStore.getSelected();
+
+      if (tree !== this._renderedTree) {
+        this._renderedTree = tree;
+        this.treeView.render(tree, selected);
+      } else {
+        this.treeView.refreshColors(tree, selected);
+        this.treeView.updateSelection(selected);
+      }
     });
 
     this._bindViewEvents();
@@ -76,12 +88,17 @@ export class TreeController {
   onNodeDrag(id, dx, dy) {
     if (!this.authService.isAdmin()) return;
     const tree = this.treeStore.getTree();
-    const node = tree.getNode(id);
-    if (!node) return;
 
-    node.pos = [node.pos[0] + dx, node.pos[1] + dy];
-    this.treeView.updateNode(tree, id);
-    this.treeView.updateLinksFor(tree, id);
+    const selected = this.treeStore.getSelected();
+    const ids = (selected.size > 1 && selected.has(id)) ? [...selected] : [id];
+
+    for (const nid of ids) {
+      const node = tree.getNode(nid);
+      if (!node) continue;
+      node.pos = [node.pos[0] + dx, node.pos[1] + dy];
+      this.treeView.updateNode(tree, nid);
+      this.treeView.updateLinksFor(tree, nid);
+    }
   }
 
   async onNodeDragEnd() {
@@ -95,7 +112,7 @@ export class TreeController {
   }
 
   onCanvasPan(dx, dy) {
-    this.treeView.pan(dx, dy);
+    // панорама уже применена внутри TreeView._onMouseMove → pan()
   }
 
   onCanvasZoom(factor, x, y) {
@@ -104,7 +121,6 @@ export class TreeController {
 
   onKey(e) {
     if (!this.authService.isAdmin()) return;
-    // TODO: rotateSelection, Ctrl+A, Escape
   }
 
   _messageForReason(reason) {

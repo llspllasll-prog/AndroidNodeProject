@@ -113,17 +113,19 @@
   </div>
 
   <div id="students-modal-back">
-    <div id="students-balance-controls" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
-      <input id="pts-email" type="email" placeholder="email студента" style="flex:1;min-width:180px;background:var(--input-bg);color:var(--fg);
-                    border:1px solid var(--input-border);border-radius:4px;
-                    padding:6px 8px;font-size:12px;">
-      <input id="pts-delta" type="number" value="1" min="1" style="width:70px;background:var(--input-bg);color:var(--fg);
-                    border:1px solid var(--input-border);border-radius:4px;
-                    padding:6px 8px;font-size:12px;">
-      <button id="btn-add-points-manual" type="button">Начислить</button>
-    </div>
     <div id="students-modal">
       <h2>Прогресс студентов</h2>
+
+      <!-- Панель начисления очков (внутри модалки) -->
+      <div id="students-balance-controls" style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">
+        <input id="pts-email" type="email" placeholder="email студента" style="flex:1;min-width:180px;background:var(--input-bg);color:var(--fg);
+                      border:1px solid var(--input-border);border-radius:4px;
+                      padding:6px 8px;font-size:12px;">
+        <input id="pts-delta" type="number" value="1" min="1" style="width:70px;background:var(--input-bg);color:var(--fg);
+                      border:1px solid var(--input-border);border-radius:4px;
+                      padding:6px 8px;font-size:12px;">
+        <button id="btn-add-points-manual" type="button">Начислить</button>
+      </div>
       <div id="students-progress-body">Загрузка…</div>
       <div class="row">
         <button id="students-modal-close" type="button">Закрыть</button>
