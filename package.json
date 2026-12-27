@@ -8,6 +8,7 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "vitest": "^2.1.0"
   }
 }

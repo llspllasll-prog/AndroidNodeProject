@@ -3,30 +3,49 @@
 import { Node } from "./Node.js";
 import { Ring } from "./Ring.js";
 import { Link } from "./Link.js";
-import { NodeStatus, NodeSize } from "./enums.js";
+import { NodeStatus } from "./enums.js";
 
 /**
  * Агрегат домена: хранит всё дерево (ноды, кольца, связи, статусы)
  * и содержит ВСЮ логику правил.
  *
  * Это единственное место, где живут правила «можно ли взять ноду»,
- * «можно ли снять», «какие ноды доступны». Никакого DOM, никакого
- * Supabase, никакого localStorage — только чистые данные и правила.
+ * «можно ли снять», «какие ноды доступны».
+ * Никакого DOM, никакого Supabase, никакого localStorage — только чистые данные и правила.
  *
  * Это позволяет тестировать всю логику прогресса без браузера.
  */
 export class Tree {
     constructor() {
-        /** @type {Map<string, Node>} */
+        /**
+         * Хранилище всех нод. Ключ — id ноды (строка), значение — экземпляр Node.
+         * Map выбран вместо обычного объекта, потому что:
+         * 1. Быстрее поиск по ключу (O(1)).
+         * 2. Можно безопасно использовать id вроде "__proto__" или "constructor".
+         * @type {Map<string, Node>}
+         */
         this.nodes = new Map();
 
-        /** @type {Ring[]} */
+        /**
+         * Список всех колец (группировок нод вокруг big-ноды).
+         * Кольца хранятся массивом, потому что порядок колец важен для отрисовки,
+         * а поиск по id делается редко (обычно перебором через find).
+         * @type {Ring[]}
+         */
         this.rings = [];
 
-        /** @type {Link[]} */
+        /**
+         * Список всех связей (вычисляется из nodes + rings методом buildLinks).
+         * В БД не хранится — это производная сущность.
+         * @type {Link[]}
+         */
         this.links = [];
 
-        /** @type {Map<string, string>} */
+        /**
+         * Хранилище статусов всех нод. Ключ — id ноды, значение — одно из
+         * значений NodeStatus ("locked" | "available" | "mastered").
+         * @type {Map<string, string>}
+         */
         this.status = new Map();
     }
 
@@ -35,23 +54,39 @@ export class Tree {
     // ============================================================
 
     /**
-     * Добавляет ноду. Если с таким id уже есть — заменяет.
-     * Статус новой ноды: ROOT → mastered, остальные → locked.
+     * Добавляет ноду в дерево.
      *
-     * @param {Node} node
+     * Если нода с таким id уже существует — она заменяется новой.
+     * При добавлении новому узлу сразу назначается начальный статус:
+     * - ROOT всегда "mastered" (это корень, он пройден по умолчанию)
+     * - все остальные — "locked" (закрыты, пока не пройдены предпосылки)
+     *
+     * Если статус уже был установлен ранее (например, при загрузке из БД),
+     * мы его не перезаписываем — это важно для восстановления прогресса.
+     *
+     * @param {Node} node — экземпляр ноды для добавления
      */
     addNode(node) {
         this.nodes.set(node.id, node);
         if (!this.status.has(node.id)) {
-            this.status.set(node.id, node.id === "ROOT" ? NodeStatus.MASTERED : NodeStatus.LOCKED);
+            this.status.set(
+                node.id,
+                node.id === "ROOT" ? NodeStatus.MASTERED : NodeStatus.LOCKED
+            );
         }
     }
 
     /**
-     * Удаляет ноду по id. Не трогает rings/links —
-     * это задача TreeService (он вызовет rebuildLinks).
+     * Удаляет ноду по её id.
      *
-     * @param {string} id
+     * Защита: нельзя удалить ROOT (корень дерева).
+     * Возвращает true, если нода существовала и была удалена, false — если нет.
+     *
+     * ВАЖНО: метод не трогает кольца и связи. Если нода была в кольце,
+     * кольцо останется с битой ссылкой, пока кто-то (TreeService) не вызовет
+     * очистку и buildLinks().
+     *
+     * @param {string} id — id ноды
      * @returns {boolean} — true, если нода была и удалена
      */
     removeNode(id) {
@@ -62,6 +97,7 @@ export class Tree {
     }
 
     /**
+     * Возвращает ноду по id или undefined, если такой нет.
      * @param {string} id
      * @returns {Node | undefined}
      */
@@ -70,6 +106,8 @@ export class Tree {
     }
 
     /**
+     * Возвращает массив всех нод.
+     * Нужно, когда нужен полный перебор (например, для отрисовки).
      * @returns {Node[]}
      */
     allNodes() {
@@ -81,6 +119,8 @@ export class Tree {
     // ============================================================
 
     /**
+     * Возвращает статус ноды.
+     * Если статус не установлен (ноды нет или она новая) — возвращает "locked".
      * @param {string} id
      * @returns {string}
      */
@@ -89,8 +129,10 @@ export class Tree {
     }
 
     /**
+     * Устанавливает статус ноды.
+     * Если ноды с таким id нет — ничего не делает (защита от опечаток).
      * @param {string} id
-     * @param {string} st
+     * @param {string} st — одно из значений NodeStatus
      */
     setStatus(id, st) {
         if (!this.nodes.has(id)) return;
@@ -98,8 +140,10 @@ export class Tree {
     }
 
     /**
-     * Возвращает список id всех mastered-нод.
-     * Используется для сохранения прогресса.
+     * Возвращает массив id всех нод со статусом "mastered".
+     *
+     * Используется при сохранении прогресса: в БД пишутся только id пройденных нод.
+     * Обратное действие — при загрузке: для каждого id из массива ставится статус "mastered".
      *
      * @returns {string[]}
      */
@@ -117,26 +161,22 @@ export class Tree {
     // ============================================================
 
     /**
-     * Все потомки ноды (не только прямые дети, а вся ветка вниз).
-     * Использует обход в глубину. Защищён от циклов через visited.
+     * Возвращает ВСЕХ потомков ноды (не только прямых детей, а всю ветку вниз).
      *
-     * @param {string} id
-     * @returns {string[]}
+     * Алгоритм: обход в глубину (DFS) с использованием стека.
+     * Защита от циклов: множество visited — чтобы не зациклиться,
+     * если в данных случайно оказался цикл (A → B → A).
+     *
+     * Пример:
+     *   ROOT → A → B → C
+     *   потомки(ROOT) = [A, B, C]
+     *   потомки(A) = [B, C]
+     *   потомки(B) = [C]
+     *   потомки(C) = []
+     *
+     * @param {string} id — id ноды, для которой ищем потомков
+     * @returns {string[]} — массив id всех потомков (без самой ноды)
      */
-    /**
- * Все потомки ноды (не только прямые дети, а вся ветка вниз).
- * Использует обход в глубину. Защищён от циклов через visited.
- *
- * @param {string} id
- * @returns {string[]}
- */
-    /**
- * Все потомки ноды (не только прямые дети, а вся ветка вниз).
- * Использует обход в глубину. Защищён от циклов через visited.
- *
- * @param {string} id
- * @returns {string[]}
- */
     descendantsOf(id) {
         /** @type {string[]} */
         const out = [];
@@ -147,9 +187,7 @@ export class Tree {
 
         while (stack.length > 0) {
             const cur = stack.pop();
-            // Явная проверка: pop() может вернуть undefined,
-            // хотя while гарантирует непустой стек. Это успокаивает проверку типов.
-            if (cur === undefined) break;
+            if (cur === undefined) break; // защита от undefined (хотя while гарантирует)
 
             for (const n of this.nodes.values()) {
                 if (visited.has(n.id)) continue;
@@ -160,17 +198,16 @@ export class Tree {
                 }
             }
         }
-
         return out;
     }
 
     /**
-     * Прямые дети ноды.
-     *
+     * Возвращает прямых детей ноды (тех, у кого она указана в parents).
      * @param {string} id
      * @returns {string[]}
      */
     childrenOf(id) {
+        /** @type {string[]} */
         const out = [];
         for (const n of this.nodes.values()) {
             if ((n.parents || []).includes(id)) out.push(n.id);
@@ -179,39 +216,51 @@ export class Tree {
     }
 
     /**
-     * Есть ли у ноды mastered-потомки.
-     * Нужно для canUnlearn: нельзя снять mastered, если кто-то из потомков mastered.
+     * Проверяет, есть ли у ноды mastered-потомки.
+     *
+     * Нужно для canUnlearn: нельзя снять отметку "mastered" с ноды,
+     * если кто-то из её потомков тоже mastered (иначе логика сломается —
+     * потомок окажется пройден без пройденного родителя).
      *
      * @param {string} id
      * @returns {boolean}
      */
     hasMasteredDescendant(id) {
-        return this.descendantsOf(id).some(d => this.getStatus(d) === NodeStatus.MASTERED);
+        return this.descendantsOf(id).some(
+            d => this.getStatus(d) === NodeStatus.MASTERED
+        );
     }
 
     /**
-     * Доступен ли хаб (boss/fork), у которого есть кольца.
-     * Хаб доступен, когда ВСЕ small-ноды его колец mastered.
+     * Проверяет, доступен ли хаб (boss/fork), у которого есть кольца.
+     *
+     * Логика:
+     * 1. Если у хаба нет колец — он работает как обычная нода:
+     *    доступен, когда все его parents mastered.
+     * 2. Если у хаба есть кольца — он доступен, когда ВСЕ small-ноды
+     *    ВСЕХ его колец mastered.
      *
      * @param {string} hubId
      * @returns {boolean}
      */
     hubAvailable(hubId) {
         const rings = this.rings.filter(r => r.big === hubId);
+
         if (rings.length === 0) {
-            // Нет колец — хаб работает как обычная нода: все parents mastered
             const n = this.getNode(hubId);
             if (!n) return false;
-            return (n.parents || []).every(p => this.getStatus(p) === NodeStatus.MASTERED);
+            return (n.parents || []).every(
+                p => this.getStatus(p) === NodeStatus.MASTERED
+            );
         }
-        // Есть кольца — все small во всех кольцах должны быть mastered
+
         const all = new Set();
         rings.forEach(r => r.small.forEach(s => all.add(s)));
         return [...all].every(id => this.getStatus(id) === NodeStatus.MASTERED);
     }
 
     /**
-     * Можно ли взять (открыть) ноду.
+     * Проверяет, можно ли взять (открыть) ноду.
      *
      * Правило:
      * - Если нода — хаб (есть кольца с big = id) → hubAvailable
@@ -223,15 +272,18 @@ export class Tree {
     canTake(id) {
         const n = this.getNode(id);
         if (!n) return false;
+
         const rings = this.rings.filter(r => r.big === id);
         if (rings.length > 0) return this.hubAvailable(id);
-        return (n.parents || []).every(p => this.getStatus(p) === NodeStatus.MASTERED);
+
+        return (n.parents || []).every(
+            p => this.getStatus(p) === NodeStatus.MASTERED
+        );
     }
 
     /**
-     * Можно ли снять отметку mastered.
-     * Нельзя, если есть mastered-потомки (иначе нарушится логика).
-     *
+     * Проверяет, можно ли снять отметку "mastered" с ноды.
+     * Нельзя, если есть mastered-потомки.
      * @param {string} id
      * @returns {boolean}
      */
@@ -241,11 +293,13 @@ export class Tree {
 
     /**
      * Приводит статусы в согласованное состояние.
-     * Если нода mastered, но canTake(id) === false (например, родитель
-     * снят) — сбрасывает в locked. Повторяет, пока есть изменения.
      *
-     * Это устраняет рассинхрон, который мог возникнуть при загрузке
-     * из БД или при удалении родителя.
+     * Что делает: если нода mastered, но canTake(id) === false
+     * (например, её родитель был снят или удалён), статус сбрасывается в locked.
+     * Повторяет, пока есть изменения, но не более 50 итераций (защита от бесконечного цикла).
+     *
+     * Это устраняет рассинхрон, который мог возникнуть при загрузке из БД
+     * или при удалении родителя.
      */
     enforceConsistency() {
         let changed = true;
@@ -266,7 +320,11 @@ export class Tree {
 
     /**
      * Пересчитывает статусы available/locked для всех нод,
-     * кроме ROOT и mastered. Вызывается после enforceConsistency.
+     * кроме ROOT и mastered.
+     *
+     * Вызывается после enforceConsistency. Проходит по всем нодам:
+     * если она mastered — пропускает; иначе ставит available, если canTake,
+     * и locked в противном случае.
      */
     recalcAvailable() {
         for (const n of this.nodes.values()) {
@@ -284,6 +342,7 @@ export class Tree {
     // ============================================================
 
     /**
+     * Добавляет кольцо в список.
      * @param {Ring} ring
      */
     addRing(ring) {
@@ -291,6 +350,7 @@ export class Tree {
     }
 
     /**
+     * Ищет кольцо по id.
      * @param {string} id
      * @returns {Ring | undefined}
      */
@@ -301,7 +361,7 @@ export class Tree {
     /**
      * Удаляет кольцо по id.
      * @param {string} id
-     * @returns {boolean}
+     * @returns {boolean} — true, если кольцо было и удалено
      */
     removeRing(id) {
         const idx = this.rings.findIndex(r => r.id === id);
@@ -315,15 +375,16 @@ export class Tree {
     // ============================================================
 
     /**
-     * Строит LINKS из nodes + rings.
+     * Строит связи из нод и колец. Полностью пересобирает this.links.
      *
      * Логика:
      * 1. Для каждой ноды и каждого её родителя — tree-связь
-     *    (кроме случаев, когда оба в одном кольце — там связь по кольцу)
-     * 2. Для каждого кольца — ring-связи между соседними small
-     * 3. Для каждого кольца с big — exit_to_big от exit к big
-     *
-     * Вызывается после любых изменений nodes/rings.
+     *    (кроме случаев, когда оба в одном кольце — там связь по кольцу,
+     *    и кроме случая, когда нода — big-нода кольца: к ней ведёт exit_to_big).
+     * 2. Для каждого кольца — ring-связи между соседними small-нодами.
+     *    Последняя связь помечается isClosing = true (замыкающая).
+     * 3. Для каждого кольца с big — exit_to_big от exit к big.
+     *    Если exit не задан или не подходит, он вычисляется автоматически.
      */
     buildLinks() {
         this.links = [];
@@ -338,9 +399,7 @@ export class Tree {
                 if (!this.nodes.has(p)) continue;
                 const ringN = nodeToRing.get(n.id);
                 const ringP = nodeToRing.get(p);
-                // Если оба в одном кольце — связь по кольцу, не tree
                 if (ringN && ringP && ringN === ringP) continue;
-                // Если n — big-нода кольца, tree-связь не нужна (есть exit_to_big)
                 if (ringBigs.has(n.id)) continue;
                 this.links.push(new Link({
                     id: `L_${p}_${n.id}`,
@@ -351,7 +410,7 @@ export class Tree {
             }
         }
 
-        // 2. Ring-связи
+        // 2. Ring-связи + exit_to_big
         for (const ring of this.rings) {
             const len = ring.small.length;
             for (let i = 0; i < len; i++) {
@@ -367,12 +426,10 @@ export class Tree {
                 }));
             }
 
-            // 3. exit_to_big
             if (ring.big && this.nodes.has(ring.big)) {
-
-                let ex = ring.exit;
                 const bigNode = this.getNode(ring.big);
                 if (!bigNode) continue;
+                let ex = ring.exit;
                 const parentsBig = bigNode.parents || [];
                 if (!ex || !ring.small.includes(ex) || !parentsBig.includes(ex)) {
                     ex = ring.small.find(s => parentsBig.includes(s)) || ring.small[0] || null;
