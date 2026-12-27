@@ -1,5 +1,7 @@
 // @ts-check
 
+import { NodeStatus } from "../domain/enums.js";
+
 /**
  * Контроллер дерева.
  */
@@ -24,10 +26,13 @@ export class TreeController {
     /** @type {any} */
     this._renderedTree = null;
 
+    /** @type {Set<string>} */
+    this.activeNodeIds = new Set();
+
     /** @type {((id: string) => void) | null} */
     this.onEditRequest = null;
 
-    this.treeStore.subscribe(() => {
+        this.treeStore.subscribe(() => {
       const tree = this.treeStore.getTree();
       const selected = this.treeStore.getSelected();
 
@@ -38,6 +43,13 @@ export class TreeController {
         this.treeView.refreshColors(tree, selected);
         this.treeView.updateSelection(selected);
       }
+
+      // Все доступные ноды — у них будет пульсировать аура
+      const allAvail = tree.allNodes()
+        .filter(n => tree.getStatus(n.id) === NodeStatus.AVAILABLE)
+        .map(n => n.id);
+      this.activeNodeIds = new Set(allAvail);
+      this.treeView.setActiveNodes(this.activeNodeIds);
     });
 
     this._bindViewEvents();
@@ -56,7 +68,7 @@ export class TreeController {
     this.treeView.onKey = (e) => this.onKey(e);
   }
 
-  async onNodeClick(id) {
+    async onNodeClick(id) {
     if (id === "ROOT") return;
     const tree = this.treeStore.getTree();
     const res = await this.progressService.toggle(tree, id);
@@ -64,6 +76,14 @@ export class TreeController {
       this.treeView.showMessage(this._messageForReason(res.reason));
       return;
     }
+
+    // Все доступные ноды (включая другие ветки)
+    const allAvail = tree.allNodes()
+      .filter(n => tree.getStatus(n.id) === NodeStatus.AVAILABLE)
+      .map(n => n.id);
+    this.activeNodeIds = new Set(allAvail);
+    this.treeView.setActiveNodes(this.activeNodeIds);
+
     this.treeStore.notify();
   }
 

@@ -418,10 +418,14 @@ svg   { touch-action: none; }
 }
 
 .aura {
-  animation: pulse-aura 1.8s ease-in-out infinite;
+  opacity: 0;
   pointer-events: none;
 }
 
+.aura.active {
+  animation: pulse-aura 1.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .aura { animation: none; opacity: 0; }
+  .aura.active { animation: none; opacity: 0.4; }
 }
