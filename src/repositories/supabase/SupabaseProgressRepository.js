@@ -20,6 +20,7 @@ export class SupabaseProgressRepository extends ProgressRepository {
    * @returns {Promise<string[]>}
    */
   async loadMasteredIds(userId) {
+    if (!userId || userId === "guest") return [];
     const { data, error } = await this.supa
       .from("progress")
       .select("node_id")
@@ -42,6 +43,7 @@ export class SupabaseProgressRepository extends ProgressRepository {
    * @returns {Promise<void>}
    */
   async saveMasteredIds(userId, ids) {
+    if (!userId || userId === "guest") return;
     const { error: delError } = await this.supa
       .from("progress")
       .delete()
