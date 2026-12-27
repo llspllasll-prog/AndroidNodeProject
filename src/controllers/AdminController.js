@@ -397,6 +397,10 @@ export class AdminController {
 
   async addPoints(email, delta) {
     if (!this.authService.isAdmin()) return;
-    await this.balanceService.adminAddPoints(email, delta);
+    try {
+      await this.balanceService.adminAddPoints(email, delta);
+    } catch (e) {
+      alert("Ошибка: " + (e instanceof Error ? e.message : "неизвестно"));
+    }
   }
 }

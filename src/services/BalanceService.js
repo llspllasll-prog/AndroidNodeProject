@@ -1,15 +1,13 @@
 // @ts-check
 
-import { BalanceRepository } from "../repositories/BalanceRepository.js";
-
 /**
  * Сервис баланса (очков).
  */
 export class BalanceService {
   /**
    * @param {Object} deps
-   * @param {import("../repositories/BalanceRepository.js").BalanceRepository} deps.balanceRepo
-   * @param {import("./AuthService.js").AuthService} deps.authService
+   * @param {any} deps.balanceRepo
+   * @param {any} deps.authService
    */
   constructor({ balanceRepo, authService }) {
     this.balanceRepo = balanceRepo;
@@ -32,7 +30,7 @@ export class BalanceService {
   }
 
   /**
-   * Открывает ноду за 1 очко (RPC open_node).
+   * Открывает ноду за 1 очко.
    * @param {string} nodeId
    */
   async openNode(nodeId) {
@@ -40,15 +38,13 @@ export class BalanceService {
   }
 
   /**
-   * Список всех студентов с балансами (только админ).
-   * @returns {Promise<import("../repositories/BalanceRepository.js").StudentBalance[]>}
+   * @returns {Promise<any[]>}
    */
   async listAll() {
     return this.balanceRepo.listAll();
   }
 
   /**
-   * Начисляет/списывает очки (только админ).
    * @param {string} email
    * @param {number} delta
    */

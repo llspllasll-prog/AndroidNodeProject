@@ -101,7 +101,7 @@ export class AuthService {
       const user = await this.authRepo.signInWithPassword(email, password);
       this.user = user;
       this.admin = await this.authRepo.isAdmin();
-      this._emit();
+      this._emit(); // ← обязательно
       return { ok: true };
     } catch (e) {
       return { ok: false, error: e instanceof Error ? e.message : "Ошибка входа" };

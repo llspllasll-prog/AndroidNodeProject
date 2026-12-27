@@ -22,7 +22,6 @@ export class TreeService {
   }
 
   /**
-   * Загружает всё дерево: ноды, кольца, прогресс.
    * @returns {Promise<Tree>}
    */
   async load() {
@@ -51,43 +50,22 @@ export class TreeService {
     return tree;
   }
 
-  /**
-   * @param {Tree} tree
-   * @returns {Promise<void>}
-   */
   async savePositions(tree) {
     await this.nodeRepo.saveAll(tree.allNodes());
   }
 
-  /**
-   * @param {Tree} tree
-   * @returns {Promise<void>}
-   */
   async saveNodes(tree) {
     await this.nodeRepo.saveAll(tree.allNodes());
   }
 
-  /**
-   * Удаляет ноду из репозитория (из БД/localStorage).
-   * @param {string} id
-   * @returns {Promise<void>}
-   */
   async deleteNode(id) {
     await this.nodeRepo.delete(id);
   }
 
-  /**
-   * @param {Tree} tree
-   * @returns {Promise<void>}
-   */
   async saveRings(tree) {
     await this.ringRepo.saveAll(tree.rings);
   }
 
-  /**
-   * @param {Tree} tree
-   * @returns {Promise<void>}
-   */
   async saveProgress(tree) {
     const userId = this.authService.user?.id || "guest";
     await this.progressRepo.saveMasteredIds(userId, tree.masteredIds());
