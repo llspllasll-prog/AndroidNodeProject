@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +8,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="icon" href="data:,">
 </head>
+
 <body>
 
   <div id="wrap"><svg id="tree"></svg></div>
@@ -14,9 +16,9 @@
   <div id="menu-backdrop"></div>
   <div id="tooltip"></div>
   <div id="search-box">
-  <input id="search-input" type="text" placeholder="Поиск по заголовку…" autocomplete="off">
-  <div id="search-results"></div>
-</div>
+    <input id="search-input" type="text" placeholder="Поиск по заголовку…" autocomplete="off">
+    <div id="search-results"></div>
+  </div>
   <div id="selection-box"></div>
 
   <div id="controls">
@@ -46,9 +48,12 @@
     <button id="btn-ring-custom" style="display:none;">Кольцо: свободное</button>
     <button id="btn-students-progress" style="display:none;">Прогресс студентов</button>
     <button id="btn-add-node" style="display:none;">Добавить ноду от выделенной</button>
-    <div id="auth-box" style="display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--panel-border);padding-top:8px;margin-top:4px;">
-      <input id="auth-email" type="email" placeholder="email" style="background:var(--input-bg);color:var(--fg);border:1px solid var(--input-border);border-radius:4px;padding:4px 6px;font-size:11px;">
-      <input id="auth-pass" type="password" placeholder="пароль" style="background:var(--input-bg);color:var(--fg);border:1px solid var(--input-border);border-radius:4px;padding:4px 6px;font-size:11px;">
+    <div id="auth-box"
+      style="display:flex;flex-direction:column;gap:4px;border-top:1px solid var(--panel-border);padding-top:8px;margin-top:4px;">
+      <input id="auth-email" type="email" placeholder="email"
+        style="background:var(--input-bg);color:var(--fg);border:1px solid var(--input-border);border-radius:4px;padding:4px 6px;font-size:11px;">
+      <input id="auth-pass" type="password" placeholder="пароль"
+        style="background:var(--input-bg);color:var(--fg);border:1px solid var(--input-border);border-radius:4px;padding:4px 6px;font-size:11px;">
       <div style="display:flex;gap:4px;">
         <button id="btn-login" type="button" style="flex:1;">Войти</button>
         <button id="btn-logout" type="button" style="flex:1;display:none;">Выйти</button>
@@ -82,7 +87,7 @@
       <button id="f-attach-clear" type="button" style="margin-top:6px; display:none;">Убрать файл</button>
       <label>Навык</label>
       <textarea id="f-skill" placeholder="Какой навык получаешь"></textarea>
-    
+
       <label>Тип</label>
       <select id="f-size">
         <option value="small">small (маленькая)</option>
@@ -109,12 +114,10 @@
 
   <div id="students-modal-back">
     <div id="students-balance-controls" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
-      <input id="pts-email" type="email" placeholder="email студента"
-            style="flex:1;min-width:180px;background:var(--input-bg);color:var(--fg);
+      <input id="pts-email" type="email" placeholder="email студента" style="flex:1;min-width:180px;background:var(--input-bg);color:var(--fg);
                     border:1px solid var(--input-border);border-radius:4px;
                     padding:6px 8px;font-size:12px;">
-      <input id="pts-delta" type="number" value="1" min="1"
-            style="width:70px;background:var(--input-bg);color:var(--fg);
+      <input id="pts-delta" type="number" value="1" min="1" style="width:70px;background:var(--input-bg);color:var(--fg);
                     border:1px solid var(--input-border);border-radius:4px;
                     padding:6px 8px;font-size:12px;">
       <button id="btn-add-points-manual" type="button">Начислить</button>
@@ -127,7 +130,8 @@
       </div>
     </div>
   </div>
-
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script type="module" src="src/main.js"></script>
 </body>
+
 </html>

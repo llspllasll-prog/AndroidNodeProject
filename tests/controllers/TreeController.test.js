@@ -21,6 +21,7 @@ function mockProgressService(ok = true, reason = "") {
 function mockTreeService() {
   return {
     savePositions: vi.fn(async () => {}),
+    load: vi.fn(async () => {}),
   };
 }
 
@@ -30,6 +31,7 @@ function mockTreeService() {
 function mockAuthService(isAdmin = false) {
   return {
     isAdmin: () => isAdmin,
+    currentRole: () => (isAdmin ? "admin" : "guest"),
   };
 }
 
@@ -47,12 +49,26 @@ function mockTreeView() {
     zoom: vi.fn(),
     onNodeClick: null,
     onNodeDblClick: null,
+    onNodeHover: null,
+    onNodeLeave: null,
     onNodeDrag: null,
     onNodeDragEnd: null,
     onSelectionChange: null,
     onCanvasPan: null,
     onCanvasZoom: null,
     onKey: null,
+  };
+}
+
+/**
+ * @returns {any}
+ */
+function mockTooltipView() {
+  return {
+    show: vi.fn(),
+    scheduleHide: vi.fn(),
+    cancelHide: vi.fn(),
+    hide: vi.fn(),
   };
 }
 
@@ -73,6 +89,7 @@ describe("TreeController", () => {
       authService: mockAuthService(false),
       treeStore: store,
       treeView: view,
+      tooltipView: mockTooltipView(),
     });
 
     await ctrl.onNodeClick("A");
@@ -91,6 +108,7 @@ describe("TreeController", () => {
       authService: mockAuthService(false),
       treeStore: store,
       treeView: view,
+      tooltipView: mockTooltipView(),
     });
 
     await ctrl.onNodeClick("A");
@@ -110,6 +128,7 @@ describe("TreeController", () => {
       authService: mockAuthService(false),
       treeStore: store,
       treeView: view,
+      tooltipView: mockTooltipView(),
     });
 
     ctrl.onNodeDrag("A", 10, 10);
@@ -129,10 +148,12 @@ describe("TreeController", () => {
       authService: mockAuthService(true),
       treeStore: store,
       treeView: view,
+      tooltipView: mockTooltipView(),
     });
 
     ctrl.onNodeDrag("A", 10, 20);
     expect(tree.getNode("A")?.pos).toEqual([110, 120]);
-    expect(view.updateNode).toHaveBeenCalledWith("A");
+    // В новой версии TreeController передаёт (tree, id) в updateNode
+    expect(view.updateNode).toHaveBeenCalledWith(tree, "A");
   });
 });

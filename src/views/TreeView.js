@@ -9,22 +9,13 @@ const H = 2700;
 
 /**
  * View для SVG-графа.
- *
- * Отвечает за:
- * - создание и обновление SVG-элементов (ноды, связи, подписи)
- * - зум/пан (viewBox)
- * - обработку событий (click, drag, selection, wheel, touch)
- * - вызов колбэков, которые назначил Controller
- *
- * НЕ знает про Domain-правила (canTake и т.д.) и про сервисы.
- * Просто рисует то, что ему передали.
  */
 export class TreeView {
     /**
      * @param {Object} deps
-     * @param {SVGSVGElement} deps.svg
-     * @param {HTMLElement} deps.wrap
-     * @param {() => Object} deps.theme — функция, возвращающая цвета темы
+     * @param {any} deps.svg
+     * @param {any} deps.wrap
+     * @param {() => any} deps.theme
      */
     constructor({ svg, wrap, theme }) {
         this.svg = svg;
@@ -33,39 +24,27 @@ export class TreeView {
 
         /** @type {Object<string, SVGGElement>} */
         this.nodeEls = {};
-
         /** @type {Object<string, SVGPathElement>} */
         this.linkEls = {};
-
         /** @type {Set<string>} */
         this.selected = new Set();
-
         /** @type {{ x: number, y: number, w: number, h: number }} */
         this.vb = { x: 0, y: 0, w: W, h: H };
 
-        // Колбэки, которые назначит Controller
-        /** @type {((id: string) => void) | null} */
+        // Колбэки
         this.onNodeClick = null;
-        /** @type {((id: string) => void) | null} */
         this.onNodeDblClick = null;
-        /** @type {((id: string, dx: number, dy: number) => void) | null} */
+        this.onNodeHover = null;
+        this.onNodeLeave = null;
         this.onNodeDrag = null;
-        /** @type {(() => void) | null} */
         this.onNodeDragEnd = null;
-        /** @type {((ids: Set<string>) => void) | null} */
         this.onSelectionChange = null;
-        /** @type {((dx: number, dy: number) => void) | null} */
         this.onCanvasPan = null;
-        /** @type {((factor: number, x: number, y: number) => void) | null} */
         this.onCanvasZoom = null;
-        /** @type {((e: KeyboardEvent) => void) | null} */
         this.onKey = null;
 
-        // Drag-состояние
         /** @type {any} */
         this.drag = null;
-
-        // Таймер клика (чтобы отличить одиночный от двойного)
         /** @type {number | null} */
         this.clickTimer = null;
         /** @type {string | null} */
@@ -77,12 +56,7 @@ export class TreeView {
         this._bindEvents();
     }
 
-    /**
-     * Инициализация SVG: defs, группы, viewBox.
-     * @private
-     */
     _initSvg() {
-        // defs с фильтром свечения для выделения
         const defs = document.createElementNS(NS, "defs");
         defs.innerHTML = `<filter id="selGlow">
       <feGaussianBlur stdDeviation="6" result="b"/>
@@ -90,7 +64,6 @@ export class TreeView {
     </filter>`;
         this.svg.appendChild(defs);
 
-        // Группа для рамки выделения
         const gSelection = document.createElementNS(NS, "g");
         this.svg.appendChild(gSelection);
 
@@ -103,7 +76,6 @@ export class TreeView {
         this.selRect.setAttribute("display", "none");
         gSelection.appendChild(this.selRect);
 
-        // Группы для связей, нод, подписей
         this.gEdges = document.createElementNS(NS, "g");
         this.gNodes = document.createElementNS(NS, "g");
         this.gLabels = document.createElementNS(NS, "g");
@@ -112,149 +84,148 @@ export class TreeView {
         this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     }
 
-    /**
-     * Подключить обработчики событий.
-     * @private
-     */
+    /** @private */
     _bindEvents() {
         this.wrap.addEventListener("mousedown", (e) => this._onMouseDown(e));
         window.addEventListener("mousemove", (e) => this._onMouseMove(e));
-        window.addEventListener("mouseup", (e) => this._onMouseUp(e));
+        // В _bindEvents:
+        window.addEventListener("mouseup", () => this._onMouseUp());
         this.gNodes.addEventListener("dblclick", (e) => this._onDblClick(e));
         this.wrap.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
         window.addEventListener("keydown", (e) => {
             if (this.onKey) this.onKey(e);
         });
-    }
 
-    // ============================================================
-    // Публичный API
-    // ============================================================
+        // Hover для тултипа
+        this.gNodes.addEventListener("mousemove", (e) => {
+            const target = /** @type {Element} */ (e.target);
+            const g = target.closest("[data-id]");
+            if (!g) {
+                if (this.onNodeLeave) this.onNodeLeave();
+                return;
+            }
+            const id = /** @type {HTMLElement} */ (g).dataset.id;
+            if (this.onNodeHover) this.onNodeHover(id, e);
+        });
+        this.gNodes.addEventListener("mouseleave", () => {
+            if (this.onNodeLeave) this.onNodeLeave();
+        });
+    } // <-- ВОТ ЭТА СКОБКА ЗАКРЫВАЕТ МЕТОД _bindEvents
 
     /**
-     * Полная отрисовка дерева.
      * @param {import("../domain/Tree.js").Tree} tree
      * @param {Set<string>} selected
      */
     render(tree, selected) {
         this.selected = selected;
 
-        // Пересоздаём все ноды (простой путь — потом можно оптимизировать)
         this.gNodes.innerHTML = "";
         this.gLabels.innerHTML = "";
         this.nodeEls = {};
+        this.labelEls = new WeakMap();
 
         for (const node of tree.allNodes()) {
             this._createNodeVisual(node);
         }
 
-        // Пересоздаём связи
         this.gEdges.innerHTML = "";
         this.linkEls = {};
         for (const link of tree.links) {
             this._drawLink(link, tree);
         }
 
-        // Обновляем цвета/статусы
         this._refreshColors(tree, selected);
     }
 
     /**
-     * Точечное обновление одной ноды (позиция).
+     * Обновить одну ноду по id (позиция и форма).
+     * @param {import("../domain/Tree.js").Tree} tree
      * @param {string} id
      */
-    updateNode(id) {
-        const g = this.nodeEls[id];
-        if (!g) return;
-        // Просто обновляем позицию — вся логика внутри updateNodeVisual
-        // (нужен доступ к Node, поэтому этот метод вызывается после мутации node.pos
-        //  и Controller передаёт id; для простоты — полный render в контроллере)
-        // TODO: точечное обновление
+    updateNode(tree, id) {
+        const node = tree.getNode(id);
+        const oldG = this.nodeEls[id];
+        if (!node || !oldG) return;
+
+        const oldLabel = this.labelEls.get(oldG);
+        if (oldLabel && oldLabel.parentNode) oldLabel.parentNode.removeChild(oldLabel);
+        if (oldG.parentNode) oldG.parentNode.removeChild(oldG);
+
+        this._createNodeVisual(node);
+        this._refreshColors(tree, this.selected);
     }
 
     /**
-     * Точечное обновление связей, касающихся ноды.
+     * Обновить связи, касающиеся ноды.
+     * @param {import("../domain/Tree.js").Tree} tree
      * @param {string} id
      */
-    updateLinksFor(id) {
-        // TODO: точечное обновление
+    updateLinksFor(tree, id) {
+        for (const link of tree.links) {
+            if (link.from !== id && link.to !== id) continue;
+            const path = this.linkEls[link.id];
+            if (!path) continue;
+            path.setAttribute("d", this._linkPathD(link, tree));
+        }
     }
 
     /**
-     * Показать сообщение (alert).
-     * @param {string} text
+     * Зум к точке.
+     * @param {number} factor
+     * @param {number} clientX
+     * @param {number} clientY
      */
-    showMessage(text) {
-        alert(text);
+    zoom(factor, clientX, clientY) {
+        const rect = this.svg.getBoundingClientRect();
+        const mx = clientX - rect.left;
+        const my = clientY - rect.top;
+        const wx = this.vb.x + (mx / rect.width) * this.vb.w;
+        const wy = this.vb.y + (my / rect.height) * this.vb.h;
+        this.vb.w *= factor;
+        this.vb.h *= factor;
+        this.vb.x = wx - (mx / rect.width) * this.vb.w;
+        this.vb.y = wy - (my / rect.height) * this.vb.h;
+        this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
+        if (this.onCanvasZoom) this.onCanvasZoom(factor, clientX, clientY);
     }
 
-    /**
-     * Открыть модалку редактирования (делегируется ModalView).
-     * @param {string} id
-     */
-    openEditModal(id) {
-        // TODO: делегировать ModalView
-    }
-
-    /**
-     * Панорама.
-     * @param {number} dx
-     * @param {number} dy
-     */
     pan(dx, dy) {
         this.vb.x += dx;
         this.vb.y += dy;
         this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
     }
 
-    /**
-     * Зум.
-     * @param {number} factor
-     * @param {number} x
-     * @param {number} y
-     */
-    zoom(factor, x, y) {
-        // TODO: реализовать
+    showMessage(text) {
+        alert(text);
     }
 
-    // ============================================================
-    // Отрисовка нод
-    // ============================================================
+    openEditModal() {
+        // Делегируется AdminController через колбэк onNodeDblClick
+    }
 
-    /**
-     * Создать SVG-элемент ноды.
-     * @param {import("../domain/Node.js").Node} node
-     * @private
-     */
     _createNodeVisual(node) {
         const g = this._shapeFor(node);
         this.gNodes.appendChild(g);
         this.nodeEls[node.id] = g;
 
-
         const r = node.radius();
         const [cx, cy] = node.pos;
+        const t = this.theme();
 
         const label = document.createElementNS(NS, "text");
         label.setAttribute("x", String(cx));
         label.setAttribute("y", String(cy + r + 12));
         label.setAttribute("text-anchor", "middle");
-        label.setAttribute("fill", node.size === NodeSize.BOSS ? this.theme().labelBoss : this.theme().labelFg);
+        label.setAttribute("fill", node.size === NodeSize.BOSS ? t.labelBoss : t.labelFg);
         label.setAttribute("font-size", node.size === NodeSize.BOSS ? "9" : "8");
         label.setAttribute("font-weight", "bold");
         label.setAttribute("pointer-events", "none");
         label.textContent = node.id.length > 14 ? node.id.slice(0, 14) + "…" : node.id;
         this.gLabels.appendChild(label);
-        // @ts-ignore
-        g._label = label;
+        if (!this.labelEls) this.labelEls = new WeakMap();
+        this.labelEls.set(g, label);
     }
 
-    /**
-     * Создать форму ноды (circle, diamond, hexagon, star).
-     * @param {import("../domain/Node.js").Node} node
-     * @returns {SVGGElement}
-     * @private
-     */
     _shapeFor(node) {
         const g = document.createElementNS(NS, "g");
         const r = node.radius();
@@ -315,7 +286,6 @@ export class TreeView {
             g.appendChild(makeEl("circle", { cx, cy, r: r * 0.32, fill: node.color, opacity: 0.9, class: "core" }));
 
         } else {
-            // BOSS
             g.appendChild(makeEl("circle", { cx, cy, r: r * 1.5, fill: node.color, opacity: 0, class: "glow" }));
             /** @type {[number, number][]} */
             const pts = [];
@@ -333,7 +303,6 @@ export class TreeView {
             }));
         }
 
-        // Кольцо выделения
         g.appendChild(makeEl("circle", {
             cx, cy, r: r + 6,
             fill: "none",
@@ -350,15 +319,6 @@ export class TreeView {
         return g;
     }
 
-    // ============================================================
-    // Отрисовка связей
-    // ============================================================
-
-    /**
-     * @param {import("../domain/Link.js").Link} link
-     * @param {import("../domain/Tree.js").Tree} tree
-     * @private
-     */
     _drawLink(link, tree) {
         const fromNode = tree.getNode(link.from);
         const toNode = tree.getNode(link.to);
@@ -383,12 +343,6 @@ export class TreeView {
         this.linkEls[link.id] = path;
     }
 
-    /**
-     * @param {import("../domain/Link.js").Link} link
-     * @param {import("../domain/Tree.js").Tree} tree
-     * @returns {string}
-     * @private
-     */
     _linkPathD(link, tree) {
         const nA = tree.getNode(link.from);
         const nB = tree.getNode(link.to);
@@ -420,16 +374,6 @@ export class TreeView {
         return arcPath(pA, pB, 22, cw);
     }
 
-    // ============================================================
-    // Обновление цветов/статусов
-    // ============================================================
-
-    /**
-     * Обновить цвета и статусы всех нод и связей.
-     * @param {import("../domain/Tree.js").Tree} tree
-     * @param {Set<string>} selected
-     * @private
-     */
     _refreshColors(tree, selected) {
         const t = this.theme();
 
@@ -475,7 +419,6 @@ export class TreeView {
             else g.removeAttribute("filter");
         }
 
-        // Связи
         this.gEdges.querySelectorAll("path").forEach((l) => {
             const path = /** @type {SVGPathElement} */ (l);
             const kind = path.dataset.kind;
@@ -544,14 +487,6 @@ export class TreeView {
         });
     }
 
-    // ============================================================
-    // События мыши
-    // ============================================================
-
-    /**
-     * @param {MouseEvent} e
-     * @private
-     */
     _onMouseDown(e) {
         const target = /** @type {Element} */ (e.target);
         const g = target.closest("[data-id]");
@@ -562,22 +497,15 @@ export class TreeView {
                 this.clickTimer = null;
                 this.dblClickPending = true;
             }
-            // Выделение
             if (!e.shiftKey) {
                 this.selected.clear();
                 this.selected.add(id);
                 if (this.onSelectionChange) this.onSelectionChange(new Set(this.selected));
             }
-            this.drag = {
-                kind: "node",
-                nodeId: id,
-                start: { x: e.clientX, y: e.clientY },
-                moved: false,
-            };
+            this.drag = { kind: "node", nodeId: id, start: { x: e.clientX, y: e.clientY }, moved: false };
             return;
         }
 
-        // Клик по пустому — панорама
         if (this.clickTimer) {
             clearTimeout(this.clickTimer);
             this.clickTimer = null;
@@ -594,10 +522,6 @@ export class TreeView {
         this.wrap.classList.add("panning");
     }
 
-    /**
-     * @param {MouseEvent} e
-     * @private
-     */
     _onMouseMove(e) {
         if (!this.drag) return;
 
@@ -620,19 +544,12 @@ export class TreeView {
             const dxSvg = dx * (this.vb.w / rect.width);
             const dySvg = dy * (this.vb.h / rect.height);
 
-            if (this.onNodeDrag) {
-                this.onNodeDrag(this.drag.nodeId, dxSvg, dySvg);
-                // Сбрасываем старт, чтобы dx/dy были относительными
-                this.drag.start = { x: e.clientX, y: e.clientY };
-            }
+            if (this.onNodeDrag) this.onNodeDrag(this.drag.nodeId, dxSvg, dySvg);
+            this.drag.start = { x: e.clientX, y: e.clientY };
         }
     }
 
-    /**
-     * @param {MouseEvent} e
-     * @private
-     */
-    _onMouseUp(e) {
+    _onMouseUp() {
         if (!this.drag) return;
 
         if (this.drag.kind === "pan") {
@@ -663,10 +580,6 @@ export class TreeView {
         }
     }
 
-    /**
-     * @param {MouseEvent} e
-     * @private
-     */
     _onDblClick(e) {
         const target = /** @type {Element} */ (e.target);
         const g = target.closest("[data-id]");
@@ -675,23 +588,9 @@ export class TreeView {
         if (this.onNodeDblClick) this.onNodeDblClick(id);
     }
 
-    /**
-     * @param {WheelEvent} e
-     * @private
-     */
     _onWheel(e) {
         e.preventDefault();
         const factor = e.deltaY > 0 ? 1.1 : 0.9;
-        const rect = this.svg.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
-        const wx = this.vb.x + (mx / rect.width) * this.vb.w;
-        const wy = this.vb.y + (my / rect.height) * this.vb.h;
-        this.vb.w *= factor;
-        this.vb.h *= factor;
-        this.vb.x = wx - (mx / rect.width) * this.vb.w;
-        this.vb.y = wy - (my / rect.height) * this.vb.h;
-        this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
-        if (this.onCanvasZoom) this.onCanvasZoom(factor, e.clientX, e.clientY);
+        this.zoom(factor, e.clientX, e.clientY);
     }
 }

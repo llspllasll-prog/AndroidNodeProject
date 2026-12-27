@@ -1,47 +1,41 @@
 // @ts-check
 
-import { NodeStatus } from "../domain/enums.js";
-
 /**
  * Контроллер дерева.
- *
- * Обрабатывает события от TreeView (клик, drag, selection, zoom, pan),
- * вызывает сервисы, обновляет Store, просит View перерисоваться.
- *
- * Не рисует сам — только координирует.
  */
 export class TreeController {
   /**
    * @param {Object} deps
-   * @param {import("../services/ProgressService.js").ProgressService} deps.progressService
-   * @param {import("../services/TreeService.js").TreeService} deps.treeService
-   * @param {import("../services/AuthService.js").AuthService} deps.authService
-   * @param {import("../store/TreeStore.js").TreeStore} deps.treeStore
-   * @param {import("../views/TreeView.js").TreeView} deps.treeView
+   * @param {any} deps.progressService
+   * @param {any} deps.treeService
+   * @param {any} deps.authService
+   * @param {any} deps.treeStore
+   * @param {any} deps.treeView
+   * @param {any} deps.tooltipView
    */
-  constructor({ progressService, treeService, authService, treeStore, treeView }) {
+  constructor({ progressService, treeService, authService, treeStore, treeView, tooltipView }) {
     this.progressService = progressService;
     this.treeService = treeService;
     this.authService = authService;
     this.treeStore = treeStore;
     this.treeView = treeView;
+    this.tooltipView = tooltipView;
 
-    // Подписываемся на Store: при любом изменении — перерисовать
+    /** @type {((id: string) => void) | null} */
+    this.onEditRequest = null;
+
     this.treeStore.subscribe(() => {
       this.treeView.render(this.treeStore.getTree(), this.treeStore.getSelected());
     });
 
-    // Подписываемся на события View
     this._bindViewEvents();
   }
 
-  /**
-   * Подключить обработчики событий от View.
-   * @private
-   */
   _bindViewEvents() {
     this.treeView.onNodeClick = (id) => this.onNodeClick(id);
     this.treeView.onNodeDblClick = (id) => this.onNodeDblClick(id);
+    this.treeView.onNodeHover = (id, evt) => this.onNodeHover(id, evt);
+    this.treeView.onNodeLeave = () => this.onNodeLeave();
     this.treeView.onNodeDrag = (id, dx, dy) => this.onNodeDrag(id, dx, dy);
     this.treeView.onNodeDragEnd = () => this.onNodeDragEnd();
     this.treeView.onSelectionChange = (ids) => this.onSelectionChange(ids);
@@ -50,102 +44,69 @@ export class TreeController {
     this.treeView.onKey = (e) => this.onKey(e);
   }
 
-  /**
-   * Клик по ноде.
-   * @param {string} id
-   */
   async onNodeClick(id) {
     if (id === "ROOT") return;
-
     const tree = this.treeStore.getTree();
     const res = await this.progressService.toggle(tree, id);
-
     if (!res.ok) {
       this.treeView.showMessage(this._messageForReason(res.reason));
       return;
     }
-
     this.treeStore.notify();
   }
 
-  /**
-   * Двойной клик по ноде.
-   * @param {string} id
-   */
   onNodeDblClick(id) {
     if (!this.authService.isAdmin()) return;
-    this.treeView.openEditModal(id);
+    if (this.onEditRequest) this.onEditRequest(id);
   }
 
-  /**
-   * Перетаскивание ноды.
-   * @param {string} id
-   * @param {number} dx
-   * @param {number} dy
-   */
+  onNodeHover(id, evt) {
+    const tree = this.treeStore.getTree();
+    const node = tree.getNode(id);
+    if (!node) return;
+    const status = tree.getStatus(id);
+    const role = this.authService.currentRole();
+    this.tooltipView.show(node, status, role, evt);
+  }
+
+  onNodeLeave() {
+    this.tooltipView.scheduleHide();
+  }
+
   onNodeDrag(id, dx, dy) {
     if (!this.authService.isAdmin()) return;
-
     const tree = this.treeStore.getTree();
     const node = tree.getNode(id);
     if (!node) return;
 
     node.pos = [node.pos[0] + dx, node.pos[1] + dy];
-    this.treeView.updateNode(id);
-    this.treeView.updateLinksFor(id);
+    this.treeView.updateNode(tree, id);
+    this.treeView.updateLinksFor(tree, id);
   }
 
-  /**
-   * Конец перетаскивания.
-   */
   async onNodeDragEnd() {
     if (!this.authService.isAdmin()) return;
     const tree = this.treeStore.getTree();
     await this.treeService.savePositions(tree);
   }
 
-  /**
-   * Изменение выделения.
-   * @param {Set<string>} ids
-   */
   onSelectionChange(ids) {
     this.treeStore.setSelected(ids);
   }
 
-  /**
-   * Панорама.
-   * @param {number} dx
-   * @param {number} dy
-   */
   onCanvasPan(dx, dy) {
     this.treeView.pan(dx, dy);
   }
 
-  /**
-   * Зум.
-   * @param {number} factor
-   * @param {number} x
-   * @param {number} y
-   */
   onCanvasZoom(factor, x, y) {
-    this.treeView.zoom(factor, x, y);
+    // зум уже применён внутри TreeView.zoom
   }
 
-  /**
-   * Нажатие клавиши.
-   * @param {KeyboardEvent} e
-   */
   onKey(e) {
     if (!this.authService.isAdmin()) return;
     // TODO: rotateSelection, Ctrl+A, Escape
   }
 
-  /**
-   * Сообщение для причины отказа.
-   * @param {string} reason
-   * @returns {string}
-   * @private
-   */
   _messageForReason(reason) {
     switch (reason) {
       case "locked": return "Сначала пройди предпосылки.";
