@@ -55,6 +55,11 @@ export class TreeView {
         /** @type {boolean} */
         this.dblClickPending = false;
 
+        /** @type {any} */
+        this.touchPan = null;
+        /** @type {any} */
+        this.pinch = null;
+
         this._initSvg();
         this._bindEvents();
     }
@@ -102,6 +107,11 @@ export class TreeView {
         window.addEventListener("keydown", (e) => {
             if (this.onKey) this.onKey(e);
         });
+
+        // Touch: pan, pinch-zoom, tap
+        this.wrap.addEventListener("touchstart", (e) => this._onTouchStart(e), { passive: false });
+        this.wrap.addEventListener("touchmove", (e) => this._onTouchMove(e), { passive: false });
+        this.wrap.addEventListener("touchend", (e) => this._onTouchEnd(e), { passive: false });
 
         this.gNodes.addEventListener("mousemove", (e) => {
             const target = /** @type {Element} */ (e.target);
@@ -779,6 +789,78 @@ export class TreeView {
         e.preventDefault();
         const factor = e.deltaY > 0 ? 1.1 : 0.9;
         this.zoom(factor, e.clientX, e.clientY);
+    }
+
+    /**
+     * @param {TouchEvent} e
+     * @private
+     */
+    _onTouchStart(e) {
+        if (e.touches.length === 2) {
+            const [t1, t2] = e.touches;
+            this.pinch = {
+                dist: Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY),
+                cx: (t1.clientX + t2.clientX) / 2,
+                cy: (t1.clientY + t2.clientY) / 2,
+            };
+            this.touchPan = null;
+            return;
+        }
+        if (e.touches.length === 1) {
+            const t = e.touches[0];
+            this.touchPan = { x: t.clientX, y: t.clientY, moved: false };
+        }
+    }
+
+    /**
+     * @param {TouchEvent} e
+     * @private
+     */
+    _onTouchMove(e) {
+        if (e.touches.length === 2 && this.pinch) {
+            e.preventDefault();
+            const [t1, t2] = e.touches;
+            const dist = Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+            const factor = this.pinch.dist / dist;
+            this.zoom(factor, this.pinch.cx, this.pinch.cy);
+            this.pinch.dist = dist;
+            this.pinch.cx = (t1.clientX + t2.clientX) / 2;
+            this.pinch.cy = (t1.clientY + t2.clientY) / 2;
+            return;
+        }
+        if (e.touches.length === 1 && this.touchPan) {
+            e.preventDefault();
+            const t = e.touches[0];
+            const dx = t.clientX - this.touchPan.x;
+            const dy = t.clientY - this.touchPan.y;
+            if (!this.touchPan.moved && Math.hypot(dx, dy) < 6) return;
+            this.touchPan.moved = true;
+            const rect = this.svg.getBoundingClientRect();
+            this.pan(-dx * (this.vb.w / rect.width), -dy * (this.vb.h / rect.height));
+            this.touchPan.x = t.clientX;
+            this.touchPan.y = t.clientY;
+        }
+    }
+
+    /**
+     * @param {TouchEvent} e
+     * @private
+     */
+    _onTouchEnd(e) {
+        if (e.touches.length < 2) this.pinch = null;
+
+        if (e.touches.length === 0 && this.touchPan) {
+            if (!this.touchPan.moved) {
+                const t = e.changedTouches[0];
+                const el = document.elementFromPoint(t.clientX, t.clientY);
+                const g = el ? /** @type {Element} */ (el).closest("[data-id]") : null;
+                if (g) {
+                    const id = /** @type {HTMLElement} */ (g).dataset.id;
+                    if (this.onNodeClick) this.onNodeClick(id);
+                }
+            }
+            this.touchPan = null;
+        }
     }
 
     /**
