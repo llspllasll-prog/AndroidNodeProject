@@ -20,17 +20,18 @@ export class TreeView {
     constructor({ svg, wrap, theme }) {
         this.svg = svg;
         this.wrap = wrap;
+
+        /** @type {() => any} */
         this.theme = theme;
 
-        /** @type {Object<string, SVGGElement>} */
+        /** @type {Record<string, SVGGElement>} */
         this.nodeEls = {};
-        /** @type {Object<string, SVGPathElement>} */
+        /** @type {Record<string, SVGPathElement>} */
         this.linkEls = {};
         /** @type {Set<string>} */
         this.selected = new Set();
         /** @type {{ x: number, y: number, w: number, h: number }} */
         this.vb = { x: 0, y: 0, w: W, h: H };
-
         /** @type {Set<string>} */
         this.activeNodeIds = new Set();
 
@@ -133,6 +134,36 @@ export class TreeView {
     }
 
     /**
+     * Временно подсветить ноду (например, при переходе из поиска).
+     * @param {string} id
+     * @param {number} [duration=1500]
+     */
+    flashNode(id, duration = 1500) {
+        const g = this.nodeEls[id];
+        if (!g) return;
+
+        const ring = g.querySelector(".sel-ring");
+        if (!ring) return;
+
+        ring.setAttribute("stroke", "#ffffff");
+        ring.setAttribute("opacity", "1");
+        ring.setAttribute("stroke-width", "5");
+
+        window.setTimeout(() => {
+            const t = this.theme();
+            if (!this.selected.has(id)) {
+                ring.setAttribute("stroke", t.selBorder);
+                ring.setAttribute("opacity", "0");
+                ring.setAttribute("stroke-width", "0");
+            } else {
+                ring.setAttribute("stroke", t.selBorder);
+                ring.setAttribute("opacity", "0.95");
+                ring.setAttribute("stroke-width", "3.5");
+            }
+        }, duration);
+    }
+
+    /**
      * @param {import("../domain/Tree.js").Tree} tree
      * @param {Set<string>} selected
      */
@@ -162,7 +193,6 @@ export class TreeView {
      * @param {Set<string>} selected
      */
     refreshColors(tree, selected) {
-        // 1. Удаляем DOM-элементы нод, которых больше нет
         for (const id of Object.keys(this.nodeEls)) {
             if (!tree.getNode(id)) {
                 const g = this.nodeEls[id];
@@ -175,21 +205,18 @@ export class TreeView {
             }
         }
 
-        // 2. Добавляем новые ноды
         for (const node of tree.allNodes()) {
             if (!this.nodeEls[node.id]) {
                 this._createNodeVisual(node);
             }
         }
 
-        // 3-4. Пересоздаём все связи
         this.gEdges.innerHTML = "";
         this.linkEls = {};
         for (const link of tree.links) {
             this._drawLink(link, tree);
         }
 
-        // 5. Обновляем цвета и выделение
         this._refreshColors(tree, selected);
     }
 

@@ -32,7 +32,7 @@ export class TreeController {
     /** @type {((id: string) => void) | null} */
     this.onEditRequest = null;
 
-        this.treeStore.subscribe(() => {
+    this.treeStore.subscribe(() => {
       const tree = this.treeStore.getTree();
       const selected = this.treeStore.getSelected();
 
@@ -68,7 +68,7 @@ export class TreeController {
     this.treeView.onKey = (e) => this.onKey(e);
   }
 
-    async onNodeClick(id) {
+  async onNodeClick(id) {
     if (id === "ROOT") return;
     const tree = this.treeStore.getTree();
     const res = await this.progressService.toggle(tree, id);

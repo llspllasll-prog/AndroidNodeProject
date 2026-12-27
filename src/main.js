@@ -156,7 +156,7 @@ async function main() {
     ).slice(0, 20);
     searchView.renderResults(list);
   };
-  searchView.onSelect = (id) => {
+      searchView.onSelect = (id) => {
     const tree = treeStore.getTree();
     const node = tree.getNode(id);
     if (!node) return;
@@ -165,6 +165,7 @@ async function main() {
     const targetH = targetW * (2700 / 2600);
     treeView.vb = { x: cx - targetW / 2, y: cy - targetH / 2, w: targetW, h: targetH };
     treeView.svg.setAttribute("viewBox", `${treeView.vb.x} ${treeView.vb.y} ${treeView.vb.w} ${treeView.vb.h}`);
+    treeView.flashNode(id);
   };
 
   // 12. Студенты
