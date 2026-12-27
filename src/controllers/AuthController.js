@@ -11,7 +11,7 @@ export class AuthController {
    * @param {Object} deps
    * @param {import("../services/AuthService.js").AuthService} deps.authService
    * @param {import("../store/AuthStore.js").AuthStore} deps.authStore
-   * @param {import("../views/ControlsView.js").ControlsView} deps.controlsView
+   * @param {any} deps.controlsView
    */
   constructor({ authService, authStore, controlsView }) {
     this.authService = authService;

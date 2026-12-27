@@ -6,14 +6,14 @@
  * CRUD нод, кольца, студенты.
  */
 export class AdminController {
-  /**
+    /**
    * @param {Object} deps
    * @param {import("../services/TreeService.js").TreeService} deps.treeService
    * @param {import("../services/AuthService.js").AuthService} deps.authService
    * @param {import("../services/BalanceService.js").BalanceService} deps.balanceService
    * @param {import("../store/TreeStore.js").TreeStore} deps.treeStore
-   * @param {import("../views/ModalView.js").ModalView} deps.modalView
-   * @param {import("../views/StudentsView.js").StudentsView} deps.studentsView
+   * @param {any} deps.modalView
+   * @param {any} deps.studentsView
    */
   constructor({ treeService, authService, balanceService, treeStore, modalView, studentsView }) {
     this.treeService = treeService;
