@@ -12,6 +12,14 @@ export class StudentsView {
     this.deltaInput = /** @type {HTMLInputElement} */ (document.getElementById("pts-delta"));
     this.btnAddPoints = document.getElementById("btn-add-points-manual");
 
+    this.searchInput = /** @type {HTMLInputElement | null} */ (document.getElementById("students-search"));
+    this.btnToggle = /** @type {HTMLButtonElement | null} */ (document.getElementById("btn-students-toggle"));
+
+    /** @type {Array<{email: string, balance: number, spent: number, points: number}>} */
+    this._allRows = [];
+    /** @type {boolean} */
+    this._collapsed = false;
+
     /** @type {((email: string, delta: number) => void) | null} */
     this.onAddPoints = null;
 
@@ -40,6 +48,22 @@ export class StudentsView {
         this.deltaInput.value = "1";
       });
     }
+
+    if (this.searchInput) {
+      this.searchInput.addEventListener("input", () => {
+        this._renderFiltered();
+      });
+    }
+
+    if (this.btnToggle) {
+      this.btnToggle.addEventListener("click", () => {
+        this._collapsed = !this._collapsed;
+        if (this.body) {
+          this.body.style.display = this._collapsed ? "none" : "";
+        }
+        this.btnToggle.textContent = this._collapsed ? "Развернуть" : "Свернуть";
+      });
+    }
   }
 
   /**
@@ -47,12 +71,29 @@ export class StudentsView {
    * @param {Array<{email: string, balance: number, spent: number, points: number}>} list
    */
   open(list) {
+    this._allRows = list || [];
     this.back.classList.add("visible");
-    this.render(list);
+    if (this.searchInput) this.searchInput.value = "";
+    this._collapsed = false;
+    if (this.body) this.body.style.display = "";
+    if (this.btnToggle) this.btnToggle.textContent = "Свернуть";
+    this._renderFiltered();
   }
 
   close() {
     this.back.classList.remove("visible");
+  }
+
+  /**
+   * Перерисовать таблицу с учётом поиска.
+   */
+  _renderFiltered() {
+    const q = this.searchInput ? this.searchInput.value.trim().toLowerCase() : "";
+    let rows = this._allRows;
+    if (q) {
+      rows = rows.filter(r => (r.email || "").toLowerCase().includes(q));
+    }
+    this.render(rows);
   }
 
   /**
@@ -62,7 +103,9 @@ export class StudentsView {
   render(list) {
     if (!this.body) return;
     if (!list || list.length === 0) {
-      this.body.textContent = "Пока нет пользователей.";
+      this.body.textContent = this._allRows.length === 0
+        ? "Пока нет пользователей."
+        : "Ничего не найдено.";
       return;
     }
 
@@ -113,6 +156,13 @@ export class StudentsView {
       const btnMinus = document.createElement("button");
       btnMinus.textContent = "−1";
       btnMinus.style.cssText = "padding:3px 8px;margin-right:4px;font-size:12px;";
+      // Запрещаем списание, если баланс <= 0
+      btnMinus.disabled = (row.balance ?? 0) <= 0;
+      if (btnMinus.disabled) {
+        btnMinus.title = "Недостаточно очков";
+        btnMinus.style.opacity = "0.5";
+        btnMinus.style.cursor = "not-allowed";
+      }
       btnMinus.addEventListener("click", () => {
         if (this.onAddPoints) this.onAddPoints(row.email, -1);
       });
