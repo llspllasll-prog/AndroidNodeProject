@@ -575,15 +575,10 @@ body.theme-light #modal button.danger:hover {
   color: var(--tooltip-title);
 }
 
-#students-progress-body {
-  overflow-x: auto; /* на случай, если таблица шире экрана */
-}
-
 #students-progress-body table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
-  table-layout: fixed; /* колонки делят ширину поровну / по заданным */
 }
 
 #students-progress-body th,
@@ -591,28 +586,6 @@ body.theme-light #modal button.danger:hover {
   text-align: left;
   padding: 6px 8px;
   border-bottom: 1px solid var(--panel-border);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap; /* обрезаем длинные email/числа, чтобы не уходило за экран */
-}
-
-/* Колонки: email шире, числа/действия — уже */
-#students-progress-body th:nth-child(1),
-#students-progress-body td:nth-child(1) {
-  width: 44%;
-}
-#students-progress-body th:nth-child(2),
-#students-progress-body td:nth-child(2),
-#students-progress-body th:nth-child(3),
-#students-progress-body td:nth-child(3),
-#students-progress-body th:nth-child(4),
-#students-progress-body td:nth-child(4) {
-  width: 12%;
-}
-#students-progress-body th:nth-child(5),
-#students-progress-body td:nth-child(5) {
-  width: 20%;
-  white-space: nowrap;
 }
 
 #students-progress-body th {
