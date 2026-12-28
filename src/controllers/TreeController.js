@@ -68,16 +68,23 @@ export class TreeController {
     this.treeView.onKey = (e) => this.onKey(e);
   }
 
-  async onNodeClick(id) {
+    async onNodeClick(id) {
     if (id === "ROOT") return;
     const tree = this.treeStore.getTree();
+    const node = tree.getNode(id);
+    if (!node) return;
+
+    // Показать боковую панель с информацией о ноде
+    const status = tree.getStatus(id);
+    const role = this.authService.currentRole();
+    this.tooltipView.showSidebar(node, status, role);
+
     const res = await this.progressService.toggle(tree, id);
     if (!res.ok) {
       this.treeView.showMessage(this._messageForReason(res.reason));
       return;
     }
 
-    // Все доступные ноды (включая другие ветки)
     const allAvail = tree.allNodes()
       .filter(n => tree.getStatus(n.id) === NodeStatus.AVAILABLE)
       .map(n => n.id);
