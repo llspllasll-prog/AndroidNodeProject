@@ -36,6 +36,16 @@ import { AuthController } from "./controllers/AuthController.js";
 import { AdminController } from "./controllers/AdminController.js";
 
 async function main() {
+    // Применяем тему сразу, чтобы не было мига тёмной при загрузке
+
+    let currentTheme = "dark";
+    try {
+        const saved = localStorage.getItem("prog_tree_theme");
+        if (saved === "light" || saved === "dark") currentTheme = saved;
+    } catch (e) { }
+    document.body.classList.remove("theme-dark", "theme-light");
+    document.body.classList.add(currentTheme === "light" ? "theme-light" : "theme-dark");
+
     const supa = createSupabaseClient();
     const useSupabase = !!supa;
 
@@ -134,13 +144,10 @@ async function main() {
         document.body.classList.add(theme === "light" ? "theme-light" : "theme-dark");
         try { localStorage.setItem("prog_tree_theme", theme); } catch (e) { }
         controlsView.renderThemeButton(theme);
-        treeView.refreshColors(treeStore.getTree(), treeStore.getSelected());
+        // Полная перерисовка с новыми цветами темы
+        treeView.render(treeStore.getTree(), treeStore.getSelected());
     }
-    let currentTheme = "dark";
-    try {
-        const saved = localStorage.getItem("prog_tree_theme");
-        if (saved === "light" || saved === "dark") currentTheme = saved;
-    } catch (e) { }
+
     applyTheme(currentTheme);
     controlsView.onThemeClick = () => {
         currentTheme = currentTheme === "light" ? "dark" : "light";

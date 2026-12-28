@@ -7,6 +7,14 @@
   <title>Programming Skill Tree — v48</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="icon" href="data:,">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("prog_tree_theme");
+        if (t === "light") document.documentElement.classList.add("theme-light-preload");
+      } catch (e) { }
+    })();
+  </script>
 </head>
 
 <body>

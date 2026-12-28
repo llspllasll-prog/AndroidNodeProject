@@ -49,6 +49,7 @@ body.theme-dark {
   --backdrop: rgba(0, 0, 0, .6);
 }
 
+html.theme-light-preload,
 body.theme-light {
   --bg: #f5f6fa;
   --fg: #1a1a24;
