@@ -285,8 +285,46 @@ export class TreeView {
         this.svg.setAttribute("viewBox", `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
     }
 
+    /**
+ * Показать неблокирующее сообщение (тост) внизу экрана.
+ * @param {string} text
+ */
     showMessage(text) {
-        alert(text);
+        let toast = document.getElementById("toast");
+        if (!toast) {
+            toast = document.createElement("div");
+            toast.id = "toast";
+            toast.style.cssText = `
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--panel-bg);
+        color: var(--fg);
+        border: 1px solid var(--panel-border);
+        border-radius: 8px;
+        padding: 10px 16px;
+        font-size: 13px;
+        line-height: 1.4;
+        z-index: 300;
+        box-shadow: var(--shadow-strong);
+        max-width: calc(100vw - 32px);
+        text-align: center;
+        opacity: 0;
+        transition: opacity .2s ease;
+        pointer-events: none;
+      `;
+            document.body.appendChild(toast);
+        }
+        toast.textContent = text;
+        toast.style.opacity = "1";
+
+        // @ts-ignore
+        if (this._toastTimer) clearTimeout(this._toastTimer);
+        // @ts-ignore
+        this._toastTimer = setTimeout(() => {
+            toast.style.opacity = "0";
+        }, 2500);
     }
 
     openEditModal() {
