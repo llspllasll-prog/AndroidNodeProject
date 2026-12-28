@@ -51,4 +51,12 @@ export class BalanceService {
   async adminAddPoints(email, delta) {
     await this.balanceRepo.adminAddPoints(email, delta);
   }
+
+    /**
+   * Сбросить прогресс пользователя (только админ).
+   * @param {string} email
+   */
+  async resetProgress(email) {
+    await this.balanceRepo.resetProgress(email);
+  }
 }

@@ -23,6 +23,8 @@ export class StudentsView {
     /** @type {((email: string, delta: number) => void) | null} */
     this.onAddPoints = null;
 
+    this.onResetProgress = null;
+
     this._bind();
   }
 
@@ -167,7 +169,13 @@ export class StudentsView {
         if (this.onAddPoints) this.onAddPoints(row.email, -1);
       });
 
-      tdActions.append(btnPlus, btnMinus);
+      const btnReset = document.createElement("button");
+      btnReset.textContent = "Сбросить";
+      btnReset.style.cssText = "padding:3px 8px;margin-left:4px;font-size:12px;";
+      btnReset.addEventListener("click", () => {
+        if (this.onResetProgress) this.onResetProgress(row.email);
+      });
+      tdActions.append(btnPlus, btnMinus, btnReset);
       tr.append(tdEmail, tdBal, tdSpent, tdTotal, tdActions);
       tbody.appendChild(tr);
     });

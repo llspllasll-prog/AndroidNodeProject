@@ -181,6 +181,11 @@ async function main() {
         const list = await balanceService.listAll();
         studentsView.render(list);
     };
+    studentsView.onResetProgress = async (email) => {
+        await adminController.resetUserProgress(email);
+        const list = await balanceService.listAll();
+        studentsView.render(list);
+    };
 
     console.log("App initialized. Role:", authService.currentRole());
 }

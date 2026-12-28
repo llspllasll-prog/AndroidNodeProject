@@ -403,4 +403,13 @@ export class AdminController {
       alert("Ошибка: " + (e instanceof Error ? e.message : "неизвестно"));
     }
   }
+
+    async resetUserProgress(email) {
+    if (!this.authService.isAdmin()) return;
+    try {
+      await this.balanceService.resetProgress(email);
+    } catch (e) {
+      alert("Ошибка: " + (e instanceof Error ? e.message : "неизвестно"));
+    }
+  }
 }
