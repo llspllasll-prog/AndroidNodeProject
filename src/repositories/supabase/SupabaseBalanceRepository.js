@@ -21,15 +21,15 @@ export class SupabaseBalanceRepository extends BalanceRepository {
    */
   async load(userId) {
     const { data, error } = await this.supa
-      .from("profile_balance")
-      .select("balance")
+      .from("profiles")
+      .select("points")
       .eq("user_id", userId)
       .maybeSingle();
     if (error) {
       console.error("SupabaseBalanceRepository.load:", error.message);
       return 0;
     }
-    return (data && Number(data.balance)) || 0;
+    return (data && Number(data.points)) || 0;
   }
 
   /**
@@ -65,6 +65,16 @@ export class SupabaseBalanceRepository extends BalanceRepository {
       p_email: email,
       p_delta: delta,
     });
+    if (error) throw new Error(error.message);
+  }
+
+  /**
+ * Сбрасывает прогресс пользователя (удаляет progress, возвращает потраченные очки).
+ * @param {string} email
+ * @returns {Promise<void>}
+ */
+  async resetProgress(email) {
+    const { error } = await this.supa.rpc("admin_reset_user_progress", { p_email: email });
     if (error) throw new Error(error.message);
   }
 }
