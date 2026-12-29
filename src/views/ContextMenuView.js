@@ -81,10 +81,14 @@ export class ContextMenuView {
 
         this.el = menu;
 
-        // Закрытие по клику вне меню / Esc
-        this._closeHandler = () => this.hide();
+        const closeOnOutside = (e) => {
+            if (this.el && !this.el.contains(/** @type {Node} */(e.target))) {
+                this.hide();
+            }
+        };
+        this._closeHandler = closeOnOutside;
         setTimeout(() => {
-            document.addEventListener("mousedown", this._closeHandler);
+            document.addEventListener("mousedown", closeOnOutside);
             document.addEventListener("keydown", (e) => {
                 if (e.key === "Escape") this.hide();
             });
