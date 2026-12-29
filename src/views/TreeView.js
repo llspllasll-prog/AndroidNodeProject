@@ -592,47 +592,77 @@ export class TreeView {
             const to = path.dataset.to;
             const ringId = path.dataset.ring;
 
-                  if (kind === "ring") {
-        const ring = tree.getRing(ringId || "");
-        if (!ring) return;
+            if (kind === "ring") {
+                const ring = tree.getRing(ringId || "");
+                if (!ring) return;
 
-        if (ring.big) {
-          // Кольцо с боссом — подсветка по статусу `to`
-          const bSt = tree.getStatus(to || "");
-          if (bSt === NodeStatus.MASTERED) {
-            path.setAttribute("stroke", t.linkDone);
-            path.setAttribute("opacity", "0.9");
-            path.setAttribute("stroke-width", "1.8");
-            path.removeAttribute("stroke-dasharray");
-          } else if (bSt === NodeStatus.AVAILABLE) {
-            path.setAttribute("stroke", t.linkMid);
-            path.setAttribute("opacity", "0.7");
-            path.removeAttribute("stroke-dasharray");
-          } else {
-            path.setAttribute("stroke", t.linkTree);
-            path.setAttribute("opacity", "0.55");
-            path.setAttribute("stroke-dasharray", "6 4");
-          }
-        } else {
-          // Обычное кольцо (без босса) — как раньше: по aM/bM, сплошная
-          const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
-          const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
-          if (aM && bM) {
-            path.setAttribute("stroke", t.linkDone);
-            path.setAttribute("opacity", "0.9");
-            path.setAttribute("stroke-width", "1.8");
-            path.removeAttribute("stroke-dasharray");
-          } else if (aM || bM) {
-            path.setAttribute("stroke", t.linkMid);
-            path.setAttribute("opacity", "0.7");
-            path.removeAttribute("stroke-dasharray");
-          } else {
-            path.setAttribute("stroke", t.linkTree);
-            path.setAttribute("opacity", "0.55");
-            path.removeAttribute("stroke-dasharray");
-          }
-        }
-      } else if (kind === "tree") {
+                if (ring.big) {
+                    const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+                    const bSt = tree.getStatus(to || "");
+
+                    if (aM && bSt === NodeStatus.MASTERED) {
+                        path.setAttribute("stroke", t.linkDone);
+                        path.setAttribute("opacity", "0.9");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (bSt === NodeStatus.MASTERED) {
+                        path.setAttribute("stroke", t.linkMid);
+                        path.setAttribute("opacity", "0.7");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (bSt === NodeStatus.AVAILABLE) {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.removeAttribute("stroke-dasharray");
+                    } else {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.setAttribute("stroke-dasharray", "6 4");
+                    }
+                } else {
+                    const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+                    const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
+                    if (aM && bM) {
+                        path.setAttribute("stroke", t.linkDone);
+                        path.setAttribute("opacity", "0.9");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (aM || bM) {
+                        path.setAttribute("stroke", t.linkMid);
+                        path.setAttribute("opacity", "0.7");
+                        path.removeAttribute("stroke-dasharray");
+                    } else {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.removeAttribute("stroke-dasharray");
+                    }
+                }
+            } else if (kind === "exit_to_big") {
+                const ring = tree.getRing(ringId || "");
+                if (!ring) return;
+
+                const allMastered = ring.small.length > 0 &&
+                    ring.small.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
+                const bigMastered = !ring.big || tree.getStatus(ring.big) === NodeStatus.MASTERED;
+
+                if (allMastered) {
+                    path.setAttribute("stroke", t.linkMid);
+                    path.setAttribute("opacity", "0.7");
+                    path.setAttribute("stroke-width", "1.8");
+                    path.removeAttribute("stroke-dasharray");
+                } else {
+                    path.setAttribute("stroke", t.linkIdle);
+                    path.setAttribute("opacity", "0.4");
+                    path.setAttribute("stroke-width", "1.2");
+                    path.setAttribute("stroke-dasharray", "6 4");
+                }
+
+                if (bigMastered) {
+                    path.setAttribute("stroke", t.linkDone);
+                    path.setAttribute("opacity", "0.95");
+                    path.setAttribute("stroke-width", "2");
+                    path.removeAttribute("stroke-dasharray");
+                }
+            } else if (kind === "tree") {
                 if (tree.getStatus(from || "") === NodeStatus.MASTERED && tree.getStatus(to || "") === NodeStatus.MASTERED) {
                     path.setAttribute("stroke", t.linkDone);
                     path.setAttribute("opacity", "0.9");
