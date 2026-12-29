@@ -34,6 +34,7 @@ import { MobileMenuView } from "./views/MobileMenuView.js";
 import { TreeController } from "./controllers/TreeController.js";
 import { AuthController } from "./controllers/AuthController.js";
 import { AdminController } from "./controllers/AdminController.js";
+import { ContextMenuView } from "./views/ContextMenuView.js";
 
 async function main() {
     // Применяем тему сразу, чтобы не было мига тёмной при загрузке
@@ -60,6 +61,7 @@ async function main() {
     const treeService = new TreeService({ nodeRepo, ringRepo, progressRepo, authService });
     const authStore = new AuthStore();
     const treeStore = new TreeStore();
+    const contextMenuView = new ContextMenuView();
 
     const progressService = new ProgressService({
         authService,
@@ -87,6 +89,7 @@ async function main() {
         treeStore,
         treeView,
         tooltipView,
+        contextMenuView,
     });
 
     const authController = new AuthController({
@@ -188,6 +191,11 @@ async function main() {
     };
 
     console.log("App initialized. Role:", authService.currentRole());
+    
+    // Связываем колбэки
+    treeController.onEditRequest = (id) => adminController.openEditModal(id);
+    treeController.onDeleteRequest = (id) => adminController.deleteNode(id);
+    treeController.onRingCreate = () => adminController.createRingFromSelection();
 }
 
 main().catch(err => {
