@@ -14,23 +14,31 @@ export class TreeController {
    * @param {any} deps.treeStore
    * @param {any} deps.treeView
    * @param {any} deps.tooltipView
+   * @param {any} deps.contextMenuView
    */
-  constructor({ progressService, treeService, authService, treeStore, treeView, tooltipView }) {
+  constructor({ progressService, treeService, authService, treeStore, treeView, tooltipView, contextMenuView }) {
     this.progressService = progressService;
     this.treeService = treeService;
     this.authService = authService;
     this.treeStore = treeStore;
     this.treeView = treeView;
     this.tooltipView = tooltipView;
+    this.contextMenuView = contextMenuView;
 
     /** @type {any} */
     this._renderedTree = null;
 
     /** @type {Set<string>} */
     this.activeNodeIds = new Set();
+    /** @type {((id: string) => void) | null} */
+    this.onAddNodeRequest = null;
 
     /** @type {((id: string) => void) | null} */
     this.onEditRequest = null;
+    /** @type {((id: string) => void) | null} */
+    this.onDeleteRequest = null;
+    /** @type {(() => void) | null} */
+    this.onRingCreate = null;
 
     this.treeStore.subscribe(() => {
       const tree = this.treeStore.getTree();
@@ -66,9 +74,10 @@ export class TreeController {
     this.treeView.onCanvasPan = (dx, dy) => this.onCanvasPan(dx, dy);
     this.treeView.onCanvasZoom = (factor, x, y) => this.onCanvasZoom(factor, x, y);
     this.treeView.onKey = (e) => this.onKey(e);
+    this.treeView.onNodeContextMenu = (id, evt) => this.onNodeContextMenu(id, evt);
   }
 
-    async onNodeClick(id) {
+  async onNodeClick(id) {
     if (id === "ROOT") return;
     const tree = this.treeStore.getTree();
     const node = tree.getNode(id);
@@ -159,5 +168,57 @@ export class TreeController {
       case "rpc_error": return "Ошибка соединения.";
       default: return "Не удалось выполнить действие.";
     }
+  }
+
+  onNodeContextMenu(id, evt) {
+    if (!this.authService.isAdmin()) return;
+    const tree = this.treeStore.getTree();
+    const node = tree.getNode(id);
+    if (!node) return;
+
+    const children = tree.childrenOf(id);
+    const isRoot = id === "ROOT";
+
+    this.contextMenuView.show(evt.clientX, evt.clientY, [
+      {
+        label: "Добавить ноду",
+        action: () => { if (this.onAddNodeRequest) this.onAddNodeRequest(id); },
+      },
+      {
+        label: "Редактировать",
+        action: () => { if (this.onEditRequest) this.onEditRequest(id); },
+      },
+      {
+        label: "Удалить",
+        danger: true,
+        disabled: isRoot || children.length > 0,
+        action: () => { this._deleteNode(id); },
+      },
+      {
+        label: "Сделать big",
+        action: () => { this._makeBig(id); },
+      },
+      {
+        label: "Создать кольцо (с выделенными)",
+        action: () => { if (this.onRingCreate) this.onRingCreate(); },
+      },
+    ]);
+  }
+
+  _deleteNode(id) {
+    // Вызываем AdminController через колбэк (или напрямую)
+    if (this.onDeleteRequest) this.onDeleteRequest(id);
+  }
+
+  _makeBig(id) {
+    // Изменить size на "boss" и перерисовать
+    const tree = this.treeStore.getTree();
+    const node = tree.getNode(id);
+    if (!node) return;
+    node.size = "boss";
+    this.treeView.updateNode(tree, id);
+    this.treeStore.notify();
+    // Сохранить
+    this.treeService.saveNodes(tree);
   }
 }

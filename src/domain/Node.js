@@ -28,6 +28,8 @@ export class Node {
      * @param {string} [data.color]
      * @param {boolean} [data.terminal]
      * @param {string[]} [data.parents]
+     * @param {"all" | "any"} [data.parentsMode]
+     * @param {"all" | "any"} [data.parents_mode] - из Supabase (snake_case)
      * @param {[number, number]} [data.pos]
      * @param {Attachment | null} [data.attachment]
      */
@@ -61,6 +63,14 @@ export class Node {
          * @type {string[]}
          */
         this.parents = Array.isArray(data.parents) ? data.parents.slice() : [];
+
+        /**
+ * Режим проверки родителей:
+ * - "all" (по умолчанию) — все parents должны быть mastered (AND)
+ * - "any" — достаточно любого mastered (OR)
+ * @type {"all" | "any"}
+ */
+        this.parentsMode = (data.parents_mode === "any" || data.parentsMode === "any") ? "any" : "all";
 
         /**
          * Позиция на SVG-канве.
@@ -139,6 +149,7 @@ export class Node {
             color: this.color,
             terminal: this.terminal,
             parents: this.parents.slice(),
+            parents_mode: this.parentsMode,
             pos: [this.pos[0], this.pos[1]],
             attachment: this.attachment,
         };
