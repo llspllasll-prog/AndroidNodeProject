@@ -45,6 +45,7 @@ export class TreeView {
         this.onCanvasPan = null;
         this.onCanvasZoom = null;
         this.onKey = null;
+        this.onNodeContextMenu = null;
 
         /** @type {any} */
         this.drag = null;
@@ -97,6 +98,15 @@ export class TreeView {
         this.wrap.addEventListener("mousedown", (e) => this._onMouseDown(e));
         window.addEventListener("mousemove", (e) => this._onMouseMove(e));
         window.addEventListener("mouseup", () => this._onMouseUp());
+
+        this.gNodes.addEventListener("contextmenu", (e) => {
+            const target = /** @type {Element} */ (e.target);
+            const g = target.closest("[data-id]");
+            if (!g) return;
+            e.preventDefault();
+            const id = /** @type {HTMLElement} */ (g).dataset.id;
+            if (this.onNodeContextMenu) this.onNodeContextMenu(id, e);
+        });
 
         this.gNodes.addEventListener("dblclick", (e) => {
             e.stopPropagation();
