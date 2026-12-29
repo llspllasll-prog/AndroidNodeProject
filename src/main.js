@@ -191,8 +191,9 @@ async function main() {
     };
 
     console.log("App initialized. Role:", authService.currentRole());
-    
+
     // Связываем колбэки
+    treeController.onAddNodeRequest = (id) => adminController.openAddModal(id);
     treeController.onEditRequest = (id) => adminController.openEditModal(id);
     treeController.onDeleteRequest = (id) => adminController.deleteNode(id);
     treeController.onRingCreate = () => adminController.createRingFromSelection();

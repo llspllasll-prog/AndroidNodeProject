@@ -30,10 +30,12 @@ export class TreeController {
 
     /** @type {Set<string>} */
     this.activeNodeIds = new Set();
+    /** @type {((id: string) => void) | null} */
+    this.onAddNodeRequest = null;
 
     /** @type {((id: string) => void) | null} */
     this.onEditRequest = null;
-     /** @type {((id: string) => void) | null} */
+    /** @type {((id: string) => void) | null} */
     this.onDeleteRequest = null;
     /** @type {(() => void) | null} */
     this.onRingCreate = null;
@@ -178,6 +180,10 @@ export class TreeController {
     const isRoot = id === "ROOT";
 
     this.contextMenuView.show(evt.clientX, evt.clientY, [
+      {
+        label: "Добавить ноду",
+        action: () => { if (this.onAddNodeRequest) this.onAddNodeRequest(id); },
+      },
       {
         label: "Редактировать",
         action: () => { if (this.onEditRequest) this.onEditRequest(id); },
