@@ -20,6 +20,7 @@ export class ModalView {
     this.fSize = /** @type {HTMLSelectElement} */ (document.getElementById("f-size"));
     this.fColor = /** @type {HTMLSelectElement} */ (document.getElementById("f-color"));
     this.fParents = /** @type {HTMLInputElement} */ (document.getElementById("f-parents"));
+    this.fParentsMode = /** @type {HTMLSelectElement} */ (document.getElementById("f-parents-mode"));
     this.fAttach = /** @type {HTMLInputElement} */ (document.getElementById("f-attach"));
     this.fAttachPreview = /** @type {HTMLElement} */ (document.getElementById("f-attach-preview"));
     this.fAttachClear = /** @type {HTMLButtonElement} */ (document.getElementById("f-attach-clear"));
@@ -82,6 +83,7 @@ export class ModalView {
       this.fSize.value = NodeSize.SMALL;
       this.fColor.value = "#a7ff00";
       this.fParents.value = this.addParent || "";
+      this.fParentsMode.value = "all";
       this.btnDelete.style.display = "none";
       this.btnDelete.dataset.id = "";
       this._renderAttachPreview("");
@@ -101,6 +103,8 @@ export class ModalView {
         ? node.color.toLowerCase()
         : "#ffd700";
       this.fParents.value = (node.parents || []).join(", ");
+      // parentsMode: "any" → "any", иначе "all"
+      this.fParentsMode.value = node.parentsMode === "any" ? "any" : "all";
       this.btnDelete.style.display = (node.id === "ROOT") ? "none" : "";
       this.btnDelete.dataset.id = node.id;
       this.fAttach.value = (node.attachment && node.attachment.path) ? node.attachment.path : "";
@@ -119,10 +123,11 @@ export class ModalView {
    * Собрать данные формы в объект.
    * @returns {Object}
    */
-  getFormData() {
+    getFormData() {
     const id = this.fId.value.trim();
     const title = this.fTitle.value.trim();
     const parents = this.fParents.value.split(",").map(s => s.trim()).filter(Boolean);
+    const parentsMode = this.fParentsMode.value === "any" ? "any" : "all";
     const size = this.fSize.value;
     const allowedColors = ["#ffd700", "#ffad00", "#ff4200", "#a7ff00"];
     let color = (this.fColor.value || "").trim().toLowerCase();
@@ -150,6 +155,7 @@ export class ModalView {
       size,
       color,
       parents,
+      parentsMode,
       attachment,
     };
   }

@@ -276,9 +276,15 @@ export class Tree {
         const rings = this.rings.filter(r => r.big === id);
         if (rings.length > 0) return this.hubAvailable(id);
 
-        return (n.parents || []).every(
-            p => this.getStatus(p) === NodeStatus.MASTERED
-        );
+        const parents = n.parents || [];
+        if (parents.length === 0) return true; // корень без родителей — доступен
+
+        if (n.parentsMode === "any") {
+            // достаточно любого mastered
+            return parents.some(p => this.getStatus(p) === NodeStatus.MASTERED);
+        }
+        // по умолчанию — все
+        return parents.every(p => this.getStatus(p) === NodeStatus.MASTERED);
     }
 
     /**
@@ -413,6 +419,24 @@ export class Tree {
         // 2. Ring-связи + exit_to_big
         for (const ring of this.rings) {
             const len = ring.small.length;
+            // Сортируем small по углу относительно среднего позиций small,
+            // чтобы ring-связи шли по кругу (не крест-накрест).
+            if (ring.small.length > 2) {
+                let cx = 0, cy = 0, cnt = 0;
+                for (const id of ring.small) {
+                    const n = this.getNode(id);
+                    if (!n) continue;
+                    cx += n.pos[0]; cy += n.pos[1]; cnt++;
+                }
+                if (cnt > 0) {
+                    cx /= cnt; cy /= cnt;
+                    ring.small.sort((a, b) => {
+                        const na = this.getNode(a), nb = this.getNode(b);
+                        if (!na || !nb) return 0;
+                        return Math.atan2(na.pos[1] - cy, na.pos[0] - cx) - Math.atan2(nb.pos[1] - cy, nb.pos[0] - cx);
+                    });
+                }
+            }
             for (let i = 0; i < len; i++) {
                 const a = ring.small[i];
                 const b = ring.small[(i + 1) % len];

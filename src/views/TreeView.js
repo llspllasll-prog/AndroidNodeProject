@@ -212,6 +212,10 @@ export class TreeView {
      * @param {import("../domain/Tree.js").Tree} tree
      * @param {Set<string>} selected
      */
+    /**
+ * @param {import("../domain/Tree.js").Tree} tree
+ * @param {Set<string>} selected
+ */
     refreshColors(tree, selected) {
         for (const id of Object.keys(this.nodeEls)) {
             if (!tree.getNode(id)) {
@@ -518,7 +522,7 @@ export class TreeView {
         if (link.kind === "ring") {
             const ring = tree.getRing(link.ringId || "");
             if (ring && ring.shape === "circle") {
-                const bend = Math.max(18, (ring.radius || 100) * 0.35);
+                const bend = Math.max(60, (ring.radius || 100) * 0.35);
                 return arcPathOut(pA, pB, ring.center, bend);
             }
             return arcPath(pA, pB, 22, true);
@@ -527,7 +531,7 @@ export class TreeView {
         if (link.kind === "exit_to_big") {
             const ring = tree.getRing(link.ringId || "");
             if (ring && ring.shape === "circle") {
-                const bend = Math.max(18, (ring.radius || 100) * 0.35);
+                const bend = Math.max(60, (ring.radius || 100) * 0.15);
                 return arcPathOut(pA, pB, ring.center, bend);
             }
             const cw = autoBendSign(pA, pB) > 0;
@@ -587,53 +591,48 @@ export class TreeView {
             const from = path.dataset.from;
             const to = path.dataset.to;
             const ringId = path.dataset.ring;
-            const closing = path.dataset.closing === "1";
 
-            if (kind === "ring") {
-                const ring = tree.getRing(ringId || "");
-                if (!ring) return;
-                const allMastered = ring.small.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
-                const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
-                const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
-                if (closing) {
-                    if (allMastered) {
-                        path.setAttribute("stroke", t.linkDone);
-                        path.setAttribute("opacity", "0.95");
-                        path.setAttribute("stroke-width", "2.2");
-                        path.removeAttribute("stroke-dasharray");
-                    } else {
-                        path.setAttribute("stroke", t.linkIdle);
-                        path.setAttribute("opacity", "0.45");
-                        path.setAttribute("stroke-dasharray", "6 4");
-                    }
-                } else {
-                    if (aM && bM) {
-                        path.setAttribute("stroke", t.linkDone);
-                        path.setAttribute("opacity", "0.9");
-                        path.setAttribute("stroke-width", "1.8");
-                    } else if (aM || bM) {
-                        path.setAttribute("stroke", t.linkMid);
-                        path.setAttribute("opacity", "0.7");
-                    } else {
-                        path.setAttribute("stroke", t.linkTree);
-                        path.setAttribute("opacity", "0.55");
-                    }
-                }
-            } else if (kind === "exit_to_big") {
-                const ring = tree.getRing(ringId || "");
-                if (!ring) return;
-                const allMastered = ring.bigParents.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
-                if (allMastered) {
-                    path.setAttribute("stroke", t.linkDone);
-                    path.setAttribute("opacity", "0.95");
-                    path.setAttribute("stroke-width", "2");
-                    path.removeAttribute("stroke-dasharray");
-                } else {
-                    path.setAttribute("stroke", t.linkIdle);
-                    path.setAttribute("opacity", "0.4");
-                    path.setAttribute("stroke-dasharray", "6 4");
-                }
-            } else if (kind === "tree") {
+                  if (kind === "ring") {
+        const ring = tree.getRing(ringId || "");
+        if (!ring) return;
+
+        if (ring.big) {
+          // Кольцо с боссом — подсветка по статусу `to`
+          const bSt = tree.getStatus(to || "");
+          if (bSt === NodeStatus.MASTERED) {
+            path.setAttribute("stroke", t.linkDone);
+            path.setAttribute("opacity", "0.9");
+            path.setAttribute("stroke-width", "1.8");
+            path.removeAttribute("stroke-dasharray");
+          } else if (bSt === NodeStatus.AVAILABLE) {
+            path.setAttribute("stroke", t.linkMid);
+            path.setAttribute("opacity", "0.7");
+            path.removeAttribute("stroke-dasharray");
+          } else {
+            path.setAttribute("stroke", t.linkTree);
+            path.setAttribute("opacity", "0.55");
+            path.setAttribute("stroke-dasharray", "6 4");
+          }
+        } else {
+          // Обычное кольцо (без босса) — как раньше: по aM/bM, сплошная
+          const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+          const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
+          if (aM && bM) {
+            path.setAttribute("stroke", t.linkDone);
+            path.setAttribute("opacity", "0.9");
+            path.setAttribute("stroke-width", "1.8");
+            path.removeAttribute("stroke-dasharray");
+          } else if (aM || bM) {
+            path.setAttribute("stroke", t.linkMid);
+            path.setAttribute("opacity", "0.7");
+            path.removeAttribute("stroke-dasharray");
+          } else {
+            path.setAttribute("stroke", t.linkTree);
+            path.setAttribute("opacity", "0.55");
+            path.removeAttribute("stroke-dasharray");
+          }
+        }
+      } else if (kind === "tree") {
                 if (tree.getStatus(from || "") === NodeStatus.MASTERED && tree.getStatus(to || "") === NodeStatus.MASTERED) {
                     path.setAttribute("stroke", t.linkDone);
                     path.setAttribute("opacity", "0.9");

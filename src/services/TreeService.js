@@ -70,4 +70,11 @@ export class TreeService {
     const userId = this.authService.user?.id || "guest";
     await this.progressRepo.saveMasteredIds(userId, tree.masteredIds());
   }
+    /**
+   * Удаляет кольцо из репозитория.
+   * @param {string} id
+   */
+  async deleteRing(id) {
+    await this.ringRepo.delete(id);
+  }
 }

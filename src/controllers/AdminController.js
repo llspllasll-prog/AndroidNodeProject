@@ -51,7 +51,7 @@ export class AdminController {
     if (!this.authService.isAdmin()) return;
 
     const tree = this.treeStore.getTree();
-    const { mode, id, title, sub, task, skill, size, color, parents, attachment } = formData;
+    const { mode, id, title, sub, task, skill, size, color, parents, parentsMode, attachment } = formData;
 
     if (!id) { this.modalView.showMessage("Укажи ID"); return; }
 
@@ -70,13 +70,14 @@ export class AdminController {
       if (parent) {
         pos = [parent.pos[0] + 160, parent.pos[1] + 60];
       } else {
-        // Нода без родителей — ставим рядом с ROOT (или с небольшим смещением)
         const root = tree.getNode("ROOT");
         if (root) pos = [root.pos[0] + 200, root.pos[1] + 100];
         else pos = [1400, 1300];
       }
 
-      const node = new Node({ id, title, sub, task, skill, size, color, parents, pos, attachment });
+      const node = new Node({
+        id, title, sub, task, skill, size, color, parents, pos, attachment, parentsMode
+      });
       tree.addNode(node);
     } else if (mode === "edit") {
       const node = tree.getNode(id);
@@ -88,6 +89,7 @@ export class AdminController {
       node.size = size;
       node.color = color;
       node.parents = parents;
+      node.parentsMode = parentsMode;
       node.attachment = attachment;
     }
 
@@ -158,7 +160,6 @@ export class AdminController {
       return;
     }
 
-    // Если ноды уже в других кольцах — убираем их оттуда
     tree.rings.forEach(r => {
       r.small = r.small.filter(s => !selected.includes(s));
       if (r.exit && selected.includes(r.exit)) r.exit = null;
@@ -208,7 +209,7 @@ export class AdminController {
     this.treeService.savePositions(tree);
   }
 
-  deleteRingFromSelection() {
+  async deleteRingFromSelection() {
     if (!this.authService.isAdmin()) return;
     const tree = this.treeStore.getTree();
     const ids = new Set([...this.treeStore.getSelected()]);
@@ -218,6 +219,9 @@ export class AdminController {
       return;
     }
 
+    // Запоминаем id удалённых колец — чтобы удалить их из БД
+    const removedIds = affected.map(r => r.id);
+
     for (let i = tree.rings.length - 1; i >= 0; i--) {
       const r = tree.rings[i];
       if (affected.includes(r)) tree.rings.splice(i, 1);
@@ -226,6 +230,17 @@ export class AdminController {
     tree.buildLinks();
     tree.enforceConsistency();
     tree.recalcAvailable();
+
+    // Удаляем из БД (upsert не удаляет отсутствующие кольца)
+    if (this.treeService.deleteRing) {
+      for (const rid of removedIds) {
+        await this.treeService.deleteRing(rid);
+      }
+    } else if (this.treeService.ringRepo && this.treeService.ringRepo.delete) {
+      for (const rid of removedIds) {
+        await this.treeService.ringRepo.delete(rid);
+      }
+    }
 
     this.treeStore.notify();
     this.treeService.saveRings(tree);
@@ -404,7 +419,7 @@ export class AdminController {
     }
   }
 
-    async resetUserProgress(email) {
+  async resetUserProgress(email) {
     if (!this.authService.isAdmin()) return;
     try {
       await this.balanceService.resetProgress(email);
