@@ -543,152 +543,159 @@ export class TreeView {
     }
 
     _refreshColors(tree, selected) {
-    const t = this.theme();
+        const t = this.theme();
 
-    for (const node of tree.allNodes()) {
-      const g = this.nodeEls[node.id];
-      if (!g) continue;
+        for (const node of tree.allNodes()) {
+            const g = this.nodeEls[node.id];
+            if (!g) continue;
 
-      const st = tree.getStatus(node.id);
-      const isBig = node.isBig();
+            const st = tree.getStatus(node.id);
+            const isBig = node.isBig();
+            const opacity = st === NodeStatus.LOCKED ? (isBig ? "0.65" : "0.55") : "1";
 
-      g.setAttribute("opacity", st === NodeStatus.LOCKED ? (isBig ? "0.65" : "0.55") : "1");
+            // opacity на группу НЕ ставим — иначе fill становится полупрозрачным
+            // и связь под нодой просвечивает. Вместо этого — stroke-opacity и core/spark.
+            const main = g.querySelector(".outer, .shape, .star");
+            if (main) {
+                if (st === NodeStatus.MASTERED) {
+                    main.setAttribute("stroke", t.mastered);
+                    main.setAttribute("stroke-width", "2.4");
+                    main.removeAttribute("stroke-dasharray");
+                    if (node.size === NodeSize.BOSS) main.setAttribute("fill", t.starDoneFill);
+                } else if (st === NodeStatus.AVAILABLE) {
+                    main.setAttribute("stroke", t.available);
+                    main.setAttribute("stroke-width", "2");
+                    main.setAttribute("stroke-dasharray", "4 2");
+                } else {
+                    main.setAttribute("stroke", node.color);
+                    main.setAttribute("stroke-width", node.size === NodeSize.SMALL ? "1.4" : "1.6");
+                    main.removeAttribute("stroke-dasharray");
+                }
+                main.setAttribute("stroke-opacity", opacity);
+            }
 
-      const main = g.querySelector(".outer, .shape, .star");
-      if (main) {
-        if (st === NodeStatus.MASTERED) {
-          main.setAttribute("stroke", t.mastered);
-          main.setAttribute("stroke-width", "2.4");
-          main.removeAttribute("stroke-dasharray");
-          if (node.size === NodeSize.BOSS) main.setAttribute("fill", t.starDoneFill);
-        } else if (st === NodeStatus.AVAILABLE) {
-          main.setAttribute("stroke", t.available);
-          main.setAttribute("stroke-width", "2");
-          main.setAttribute("stroke-dasharray", "4 2");
-        } else {
-          main.setAttribute("stroke", node.color);
-          main.setAttribute("stroke-width", node.size === NodeSize.SMALL ? "1.4" : "1.6");
-          main.removeAttribute("stroke-dasharray");
+            const core = g.querySelector(".core");
+            if (core) core.setAttribute("opacity", opacity);
+            const spark = g.querySelector(".spark");
+            if (spark) spark.setAttribute("opacity", opacity === "1" ? "0.7" : opacity);
+
+            if (node.size === NodeSize.BOSS) {
+                const glow = g.querySelector(".glow");
+                if (glow) glow.setAttribute("opacity", st === NodeStatus.MASTERED ? "0.15" : "0");
+            }
+
+            const selRing = g.querySelector(".sel-ring");
+            if (selRing) {
+                selRing.setAttribute("stroke", t.selBorder);
+                selRing.setAttribute("opacity", selected.has(node.id) ? "0.95" : "0");
+                selRing.setAttribute("stroke-width", selected.has(node.id) ? "3.5" : "0");
+            }
         }
-      }
 
-      if (node.size === NodeSize.BOSS) {
-        const glow = g.querySelector(".glow");
-        if (glow) glow.setAttribute("opacity", st === NodeStatus.MASTERED ? "0.15" : "0");
-      }
+        this.gEdges.querySelectorAll("path").forEach((l) => {
+            const path = /** @type {SVGPathElement} */ (l);
+            const kind = path.dataset.kind;
+            const from = path.dataset.from;
+            const to = path.dataset.to;
+            const ringId = path.dataset.ring;
 
-      const selRing = g.querySelector(".sel-ring");
-      if (selRing) {
-        selRing.setAttribute("stroke", t.selBorder);
-        selRing.setAttribute("opacity", selected.has(node.id) ? "0.95" : "0");
-        selRing.setAttribute("stroke-width", selected.has(node.id) ? "3.5" : "0");
-      }
+            if (kind === "ring") {
+                const ring = tree.getRing(ringId || "");
+                if (!ring) return;
+
+                const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+                const bSt = tree.getStatus(to || "");
+                const bM = bSt === NodeStatus.MASTERED;
+
+                if (ring.big) {
+                    if (aM && bM) {
+                        path.setAttribute("stroke", t.linkDone);
+                        path.setAttribute("opacity", "0.9");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (bM) {
+                        path.setAttribute("stroke", t.linkMid);
+                        path.setAttribute("opacity", "0.7");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (bSt === NodeStatus.AVAILABLE) {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.setAttribute("stroke-width", "1.4");
+                        path.removeAttribute("stroke-dasharray");
+                    } else {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.setAttribute("stroke-width", "1.4");
+                        path.setAttribute("stroke-dasharray", "6 4");
+                    }
+                } else {
+                    if (aM && bM) {
+                        path.setAttribute("stroke", t.linkDone);
+                        path.setAttribute("opacity", "0.9");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (aM || bM) {
+                        path.setAttribute("stroke", t.linkMid);
+                        path.setAttribute("opacity", "0.7");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.setAttribute("stroke-width", "1.4");
+                        path.removeAttribute("stroke-dasharray");
+                    }
+                }
+            } else if (kind === "exit_to_big") {
+                const ring = tree.getRing(ringId || "");
+                if (!ring) return;
+
+                const allMastered = ring.small.length > 0 &&
+                    ring.small.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
+                const bigMastered = !ring.big || tree.getStatus(ring.big) === NodeStatus.MASTERED;
+
+                if (allMastered) {
+                    path.setAttribute("stroke", t.linkMid);
+                    path.setAttribute("opacity", "0.7");
+                    path.setAttribute("stroke-width", "1.8");
+                    path.removeAttribute("stroke-dasharray");
+                } else {
+                    path.setAttribute("stroke", t.linkIdle);
+                    path.setAttribute("opacity", "0.4");
+                    path.setAttribute("stroke-width", "1.2");
+                    path.setAttribute("stroke-dasharray", "6 4");
+                }
+
+                if (bigMastered) {
+                    path.setAttribute("stroke", t.linkDone);
+                    path.setAttribute("opacity", "0.95");
+                    path.setAttribute("stroke-width", "2");
+                    path.removeAttribute("stroke-dasharray");
+                }
+            } else if (kind === "tree") {
+                const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+                const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
+
+                if (aM && bM) {
+                    path.setAttribute("stroke", t.linkDone);
+                    path.setAttribute("opacity", "0.9");
+                    path.setAttribute("stroke-width", "1.6");
+                    path.removeAttribute("stroke-dasharray");
+                } else if (aM) {
+                    path.setAttribute("stroke", t.linkMid);
+                    path.setAttribute("opacity", "0.65");
+                    path.setAttribute("stroke-width", "1.4");
+                    path.removeAttribute("stroke-dasharray");
+                } else {
+                    path.setAttribute("stroke", t.linkIdle);
+                    path.setAttribute("opacity", "0.35");
+                    path.setAttribute("stroke-width", "1.2");
+                    path.removeAttribute("stroke-dasharray");
+                }
+            }
+        });
     }
-
-    this.gEdges.querySelectorAll("path").forEach((l) => {
-      const path = /** @type {SVGPathElement} */ (l);
-      const kind = path.dataset.kind;
-      const from = path.dataset.from;
-      const to = path.dataset.to;
-      const ringId = path.dataset.ring;
-
-      if (kind === "ring") {
-        const ring = tree.getRing(ringId || "");
-        if (!ring) return;
-
-        const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
-        const bSt = tree.getStatus(to || "");
-
-        if (ring.big) {
-          if (aM && bSt === NodeStatus.MASTERED) {
-            path.setAttribute("stroke", t.linkDone);
-            path.setAttribute("opacity", "0.9");
-            path.setAttribute("stroke-width", "1.8");
-            // path.removeAttribute("stroke-dasharray");
-          } else if (bSt === NodeStatus.MASTERED) {
-            path.setAttribute("stroke", t.linkMid);
-            path.setAttribute("opacity", "0.7");
-            path.setAttribute("stroke-width", "1.8");
-            // path.removeAttribute("stroke-dasharray");
-          } else if (bSt === NodeStatus.AVAILABLE) {
-            path.setAttribute("stroke", t.linkTree);
-            path.setAttribute("opacity", "0.55");
-            path.setAttribute("stroke-width", "1.4");
-            // path.removeAttribute("stroke-dasharray");
-          } else {
-            path.setAttribute("stroke", t.linkTree);
-            path.setAttribute("opacity", "0.55");
-            path.setAttribute("stroke-width", "1.4");
-            // path.setAttribute("stroke-dasharray", "6 4");
-          }
-        } else {
-          const bM = bSt === NodeStatus.MASTERED;
-          if (aM && bM) {
-            path.setAttribute("stroke", t.linkDone);
-            path.setAttribute("opacity", "0.9");
-            path.setAttribute("stroke-width", "1.8");
-            // path.removeAttribute("stroke-dasharray");
-          } else if (aM || bM) {
-            path.setAttribute("stroke", t.linkMid);
-            path.setAttribute("opacity", "0.7");
-            path.setAttribute("stroke-width", "1.8");
-            // path.removeAttribute("stroke-dasharray");
-          } else {
-            path.setAttribute("stroke", t.linkTree);
-            path.setAttribute("opacity", "0.55");
-            path.setAttribute("stroke-width", "1.4");
-            // path.removeAttribute("stroke-dasharray");
-          }
-        }
-      } else if (kind === "exit_to_big") {
-        const ring = tree.getRing(ringId || "");
-        if (!ring) return;
-
-        const allMastered = ring.small.length > 0 &&
-          ring.small.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
-        const bigMastered = !ring.big || tree.getStatus(ring.big) === NodeStatus.MASTERED;
-
-        if (allMastered) {
-          path.setAttribute("stroke", t.linkMid);
-          path.setAttribute("opacity", "0.7");
-          path.setAttribute("stroke-width", "1.8");
-        //   path.removeAttribute("stroke-dasharray");
-        } else {
-          path.setAttribute("stroke", t.linkIdle);
-          path.setAttribute("opacity", "0.4");
-          path.setAttribute("stroke-width", "1.2");
-        //   path.setAttribute("stroke-dasharray", "6 4");
-        }
-
-        if (bigMastered) {
-          path.setAttribute("stroke", t.linkDone);
-          path.setAttribute("opacity", "0.95");
-          path.setAttribute("stroke-width", "2");
-        //   path.removeAttribute("stroke-dasharray");
-        }
-      } else if (kind === "tree") {
-        const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
-        const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
-
-        if (aM && bM) {
-          path.setAttribute("stroke", t.linkDone);
-          path.setAttribute("opacity", "0.9");
-          path.setAttribute("stroke-width", "1.6");
-        //   path.removeAttribute("stroke-dasharray");
-        } else if (aM) {
-          path.setAttribute("stroke", t.linkMid);
-          path.setAttribute("opacity", "0.65");
-          path.setAttribute("stroke-width", "1.4");
-        //   path.removeAttribute("stroke-dasharray");
-        } else {
-          path.setAttribute("stroke", t.linkIdle);
-          path.setAttribute("opacity", "0.35");
-          path.setAttribute("stroke-width", "1.2");
-        //   path.removeAttribute("stroke-dasharray");
-        }
-      }
-    });
-  }
 
     _onMouseDown(e) {
         const target = /** @type {Element} */ (e.target);
