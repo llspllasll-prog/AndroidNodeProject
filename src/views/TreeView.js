@@ -217,6 +217,7 @@ export class TreeView {
  * @param {Set<string>} selected
  */
     refreshColors(tree, selected) {
+        // 1. Удаляем DOM-элементы нод, которых больше нет
         for (const id of Object.keys(this.nodeEls)) {
             if (!tree.getNode(id)) {
                 const g = this.nodeEls[id];
@@ -229,18 +230,33 @@ export class TreeView {
             }
         }
 
+        // 2. Добавляем новые ноды
         for (const node of tree.allNodes()) {
             if (!this.nodeEls[node.id]) {
                 this._createNodeVisual(node);
             }
         }
 
-        this.gEdges.innerHTML = "";
-        this.linkEls = {};
-        for (const link of tree.links) {
-            this._drawLink(link, tree);
+        // 3. Связи: удаляем исчезнувшие, добавляем новые (существующие не трогаем)
+        const linkIds = new Set(tree.links.map(l => l.id));
+
+        // 3a. Удаляем исчезнувшие
+        for (const id of Object.keys(this.linkEls)) {
+            if (!linkIds.has(id)) {
+                const path = this.linkEls[id];
+                if (path && path.parentNode) path.parentNode.removeChild(path);
+                delete this.linkEls[id];
+            }
         }
 
+        // 3b. Добавляем новые
+        for (const link of tree.links) {
+            if (!this.linkEls[link.id]) {
+                this._drawLink(link, tree);
+            }
+        }
+
+        // 4. Обновляем цвета/статусы (существующие path — без пересоздания)
         this._refreshColors(tree, selected);
     }
 
