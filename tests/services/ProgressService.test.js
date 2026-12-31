@@ -50,9 +50,19 @@ function makeTree() {
   return tree;
 }
 
+/**
+ * @returns {any}
+ */
+function mockAuthStore() {
+  return {
+    setPoints: vi.fn(),
+  };
+}
+
 describe("ProgressService — студент", () => {
   it("клик по available с балансом 1 → открывает", async () => {
     const tree = makeTree();
+
     const auth = mockAuth(Role.STUDENT);
     const treeService = mockTreeService();
     const balance = mockBalance(1);
@@ -61,6 +71,7 @@ describe("ProgressService — студент", () => {
       authService: auth,
       treeService,
       balanceService: balance,
+      authStore: mockAuthStore(),
     });
 
     const res = await svc.toggle(tree, "A");
@@ -79,6 +90,7 @@ describe("ProgressService — студент", () => {
       authService: auth,
       treeService,
       balanceService: balance,
+      authStore: mockAuthStore(),
     });
 
     const res = await svc.toggle(tree, "A");
@@ -98,6 +110,7 @@ describe("ProgressService — студент", () => {
       authService: auth,
       treeService,
       balanceService: balance,
+      authStore: mockAuthStore(),
     });
 
     const res = await svc.toggle(tree, "A");
@@ -117,11 +130,37 @@ describe("ProgressService — гость", () => {
       authService: auth,
       treeService,
       balanceService: balance,
+      authStore: mockAuthStore(),
     });
 
     const res = await svc.toggle(tree, "A");
     expect(res.ok).toBe(true);
     expect(tree.getStatus("A")).toBe(NodeStatus.MASTERED);
     expect(treeService.saveProgress).toHaveBeenCalled();
+  });
+});
+
+describe("ProgressService — busy", () => {
+  it("повторный клик по той же ноде, пока идёт RPC — busy", async () => {
+    const tree = makeTree();
+    const auth = mockAuth(Role.STUDENT);
+    const treeService = mockTreeService();
+    const balance = mockBalance(1);
+
+    // openNode — медленный (Promise, который не резолвится сразу)
+    /** @type {(v?: any) => void} */
+    let resolveOpen = () => {};
+    balance.openNode = vi.fn(() => new Promise(res => { resolveOpen = res; }));
+
+    const svc = new ProgressService({ authService: auth, treeService, balanceService: balance, authStore: mockAuthStore(),});
+
+    const p1 = svc.toggle(tree, "A"); // первый клик — ждёт RPC
+    const res2 = await svc.toggle(tree, "A"); // второй — busy
+    expect(res2.ok).toBe(false);
+    expect(res2.reason).toBe("busy");
+
+    resolveOpen();
+    const res1 = await p1;
+    expect(res1.ok).toBe(true);
   });
 });

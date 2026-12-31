@@ -165,3 +165,65 @@ describe("Tree — buildLinks", () => {
         expect(tree.links.some(l => l.from === "S1" && l.to === "S2" && l.kind === "ring")).toBe(true);
     });
 });
+describe("Tree — canTake с parentsMode", () => {
+  it("parentsMode: 'all' (по умолчанию) — все parents mastered", () => {
+    const tree = new Tree();
+    tree.addNode(new Node({ id: "A", parents: ["B", "C"], parentsMode: "all" }));
+    tree.addNode(new Node({ id: "B" }));
+    tree.addNode(new Node({ id: "C" }));
+    expect(tree.canTake("A")).toBe(false);
+    tree.setStatus("B", NodeStatus.MASTERED);
+    expect(tree.canTake("A")).toBe(false);
+    tree.setStatus("C", NodeStatus.MASTERED);
+    expect(tree.canTake("A")).toBe(true);
+  });
+
+  it("parentsMode: 'any' — достаточно любого mastered", () => {
+    const tree = new Tree();
+    tree.addNode(new Node({ id: "A", parents: ["B", "C"], parentsMode: "any" }));
+    tree.addNode(new Node({ id: "B" }));
+    tree.addNode(new Node({ id: "C" }));
+    expect(tree.canTake("A")).toBe(false);
+    tree.setStatus("B", NodeStatus.MASTERED);
+    expect(tree.canTake("A")).toBe(true);
+  });
+
+  it("canTake для хаба — hubAvailable (все small mastered)", () => {
+    const tree = new Tree();
+    tree.addNode(new Node({ id: "ROOT", size: NodeSize.BOSS }));
+    tree.addNode(new Node({ id: "S1", parents: ["ROOT"] }));
+    tree.addNode(new Node({ id: "S2", parents: ["ROOT"] }));
+    tree.addNode(new Node({ id: "BIG", size: NodeSize.BOSS, parents: ["S1", "S2"] }));
+    tree.addRing(new Ring({ id: "R_1", small: ["S1", "S2"], big: "BIG", exit: "S1", bigParents: ["S1", "S2"], shape: "circle" }));
+    expect(tree.canTake("BIG")).toBe(false);
+    tree.setStatus("S1", NodeStatus.MASTERED);
+    expect(tree.canTake("BIG")).toBe(false);
+    tree.setStatus("S2", NodeStatus.MASTERED);
+    expect(tree.canTake("BIG")).toBe(true);
+  });
+});
+
+describe("Tree — buildLinks ring/exit_to_big", () => {
+  it("строит ring-связи и exit_to_big для кольца с big", () => {
+    const tree = new Tree();
+    tree.addNode(new Node({ id: "ROOT", size: NodeSize.BOSS }));
+    tree.addNode(new Node({ id: "S1", parents: ["ROOT"] }));
+    tree.addNode(new Node({ id: "S2", parents: ["ROOT"] }));
+    tree.addNode(new Node({ id: "BIG", size: NodeSize.BOSS, parents: ["S1", "S2"] }));
+    tree.addRing(new Ring({ id: "R_1", small: ["S1", "S2"], big: "BIG", exit: "S1", bigParents: ["S1", "S2"], shape: "circle" }));
+    tree.buildLinks();
+    expect(tree.links.some(l => l.kind === "ring" && l.ringId === "R_1")).toBe(true);
+    expect(tree.links.some(l => l.kind === "exit_to_big" && l.ringId === "R_1")).toBe(true);
+  });
+
+  it("не строит exit_to_big, если big нет", () => {
+    const tree = new Tree();
+    tree.addNode(new Node({ id: "ROOT" }));
+    tree.addNode(new Node({ id: "S1", parents: ["ROOT"] }));
+    tree.addNode(new Node({ id: "S2", parents: ["ROOT"] }));
+    tree.addRing(new Ring({ id: "R_1", small: ["S1", "S2"], big: null, exit: null, bigParents: [], shape: "custom" }));
+    tree.buildLinks();
+    expect(tree.links.some(l => l.kind === "exit_to_big")).toBe(false);
+    expect(tree.links.some(l => l.kind === "ring" && l.ringId === "R_1")).toBe(true);
+  });
+});
