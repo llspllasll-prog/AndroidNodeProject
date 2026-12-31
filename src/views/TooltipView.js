@@ -22,6 +22,10 @@ export class TooltipView {
    * @param {MouseEvent} evt
    */
   show(node, status, role, evt) {
+
+    // На мобилке тултип не показываем (нет hover; инфо — в боковой панели)
+    if (window.innerWidth <= 720) return;
+    
     if (this.hideTimer) {
       clearTimeout(this.hideTimer);
       this.hideTimer = null;
