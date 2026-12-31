@@ -551,9 +551,10 @@ export class TreeView {
 
             const st = tree.getStatus(node.id);
             const isBig = node.isBig();
+            const opacity = st === NodeStatus.LOCKED ? (isBig ? "0.65" : "0.55") : "1";
 
-            g.setAttribute("opacity", st === NodeStatus.LOCKED ? (isBig ? "0.65" : "0.55") : "1");
-
+            // opacity на группу НЕ ставим — иначе fill становится полупрозрачным
+            // и связь под нодой просвечивает. Вместо этого — stroke-opacity и core/spark.
             const main = g.querySelector(".outer, .shape, .star");
             if (main) {
                 if (st === NodeStatus.MASTERED) {
@@ -570,7 +571,13 @@ export class TreeView {
                     main.setAttribute("stroke-width", node.size === NodeSize.SMALL ? "1.4" : "1.6");
                     main.removeAttribute("stroke-dasharray");
                 }
+                main.setAttribute("stroke-opacity", opacity);
             }
+
+            const core = g.querySelector(".core");
+            if (core) core.setAttribute("opacity", opacity);
+            const spark = g.querySelector(".spark");
+            if (spark) spark.setAttribute("opacity", opacity === "1" ? "0.7" : opacity);
 
             if (node.size === NodeSize.BOSS) {
                 const glow = g.querySelector(".glow");
@@ -592,57 +599,99 @@ export class TreeView {
             const to = path.dataset.to;
             const ringId = path.dataset.ring;
 
-                  if (kind === "ring") {
-        const ring = tree.getRing(ringId || "");
-        if (!ring) return;
+            if (kind === "ring") {
+                const ring = tree.getRing(ringId || "");
+                if (!ring) return;
 
-        if (ring.big) {
-          // Кольцо с боссом — подсветка по статусу `to`
-          const bSt = tree.getStatus(to || "");
-          if (bSt === NodeStatus.MASTERED) {
-            path.setAttribute("stroke", t.linkDone);
-            path.setAttribute("opacity", "0.9");
-            path.setAttribute("stroke-width", "1.8");
-            path.removeAttribute("stroke-dasharray");
-          } else if (bSt === NodeStatus.AVAILABLE) {
-            path.setAttribute("stroke", t.linkMid);
-            path.setAttribute("opacity", "0.7");
-            path.removeAttribute("stroke-dasharray");
-          } else {
-            path.setAttribute("stroke", t.linkTree);
-            path.setAttribute("opacity", "0.55");
-            path.setAttribute("stroke-dasharray", "6 4");
-          }
-        } else {
-          // Обычное кольцо (без босса) — как раньше: по aM/bM, сплошная
-          const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
-          const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
-          if (aM && bM) {
-            path.setAttribute("stroke", t.linkDone);
-            path.setAttribute("opacity", "0.9");
-            path.setAttribute("stroke-width", "1.8");
-            path.removeAttribute("stroke-dasharray");
-          } else if (aM || bM) {
-            path.setAttribute("stroke", t.linkMid);
-            path.setAttribute("opacity", "0.7");
-            path.removeAttribute("stroke-dasharray");
-          } else {
-            path.setAttribute("stroke", t.linkTree);
-            path.setAttribute("opacity", "0.55");
-            path.removeAttribute("stroke-dasharray");
-          }
-        }
-      } else if (kind === "tree") {
-                if (tree.getStatus(from || "") === NodeStatus.MASTERED && tree.getStatus(to || "") === NodeStatus.MASTERED) {
+                const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+                const bSt = tree.getStatus(to || "");
+                const bM = bSt === NodeStatus.MASTERED;
+
+                if (ring.big) {
+                    if (aM && bM) {
+                        path.setAttribute("stroke", t.linkDone);
+                        path.setAttribute("opacity", "0.9");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (bM) {
+                        path.setAttribute("stroke", t.linkMid);
+                        path.setAttribute("opacity", "0.7");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (bSt === NodeStatus.AVAILABLE) {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.setAttribute("stroke-width", "1.4");
+                        path.removeAttribute("stroke-dasharray");
+                    } else {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.setAttribute("stroke-width", "1.4");
+                        path.setAttribute("stroke-dasharray", "6 4");
+                    }
+                } else {
+                    if (aM && bM) {
+                        path.setAttribute("stroke", t.linkDone);
+                        path.setAttribute("opacity", "0.9");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else if (aM || bM) {
+                        path.setAttribute("stroke", t.linkMid);
+                        path.setAttribute("opacity", "0.7");
+                        path.setAttribute("stroke-width", "1.8");
+                        path.removeAttribute("stroke-dasharray");
+                    } else {
+                        path.setAttribute("stroke", t.linkTree);
+                        path.setAttribute("opacity", "0.55");
+                        path.setAttribute("stroke-width", "1.4");
+                        path.removeAttribute("stroke-dasharray");
+                    }
+                }
+            } else if (kind === "exit_to_big") {
+                const ring = tree.getRing(ringId || "");
+                if (!ring) return;
+
+                const allMastered = ring.small.length > 0 &&
+                    ring.small.every(s => tree.getStatus(s) === NodeStatus.MASTERED);
+                const bigMastered = !ring.big || tree.getStatus(ring.big) === NodeStatus.MASTERED;
+
+                if (allMastered) {
+                    path.setAttribute("stroke", t.linkMid);
+                    path.setAttribute("opacity", "0.7");
+                    path.setAttribute("stroke-width", "1.8");
+                    path.removeAttribute("stroke-dasharray");
+                } else {
+                    path.setAttribute("stroke", t.linkIdle);
+                    path.setAttribute("opacity", "0.4");
+                    path.setAttribute("stroke-width", "1.2");
+                    path.setAttribute("stroke-dasharray", "6 4");
+                }
+
+                if (bigMastered) {
+                    path.setAttribute("stroke", t.linkDone);
+                    path.setAttribute("opacity", "0.95");
+                    path.setAttribute("stroke-width", "2");
+                    path.removeAttribute("stroke-dasharray");
+                }
+            } else if (kind === "tree") {
+                const aM = tree.getStatus(from || "") === NodeStatus.MASTERED;
+                const bM = tree.getStatus(to || "") === NodeStatus.MASTERED;
+
+                if (aM && bM) {
                     path.setAttribute("stroke", t.linkDone);
                     path.setAttribute("opacity", "0.9");
                     path.setAttribute("stroke-width", "1.6");
-                } else if (tree.getStatus(from || "") === NodeStatus.MASTERED) {
+                    path.removeAttribute("stroke-dasharray");
+                } else if (aM) {
                     path.setAttribute("stroke", t.linkMid);
                     path.setAttribute("opacity", "0.65");
+                    path.setAttribute("stroke-width", "1.4");
+                    path.removeAttribute("stroke-dasharray");
                 } else {
                     path.setAttribute("stroke", t.linkIdle);
                     path.setAttribute("opacity", "0.35");
+                    path.setAttribute("stroke-width", "1.2");
+                    path.removeAttribute("stroke-dasharray");
                 }
             }
         });
