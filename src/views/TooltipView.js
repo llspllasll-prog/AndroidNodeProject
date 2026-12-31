@@ -23,9 +23,9 @@ export class TooltipView {
    */
   show(node, status, role, evt) {
 
-    // На мобилке тултип не показываем (нет hover; инфо — в боковой панели)
-    if (window.innerWidth <= 720) return;
-    
+    // На устройствах без hover (тач) тултип не показываем
+    if (window.matchMedia && window.matchMedia("(hover: none)").matches) return;
+
     if (this.hideTimer) {
       clearTimeout(this.hideTimer);
       this.hideTimer = null;
